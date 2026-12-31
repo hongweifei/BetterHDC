@@ -42,9 +42,6 @@ Thumbs.db
 
 # 临时文件
 .tmp/
-.deps-tmp/
-.build-export/
-.import/
 *.patch
 *.diff
 *.orig
