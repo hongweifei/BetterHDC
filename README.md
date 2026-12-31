@@ -120,7 +120,7 @@ git checkout -B master OpenHarmony-v6.0-Release
 - 不实现签名校验绕过，不伪造证书或 Profile，不分发他人的证书与 Profile。
 - 不缓存用户明文密码或令牌。
 - 不修改设备系统分区，不获取 root，不安装系统应用。
-- 在 Windows 上使用非 ASCII 路径可能导致文件传输失败，建议使用短 ASCII 临时目录。
+- 在 Windows 上使用非 ASCII 路径可能导致文件传输失败，建议使用路径较短的 ASCII 目录。
 
 ## 历史中的预编译文件
 
