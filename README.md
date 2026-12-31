@@ -107,7 +107,7 @@ betterhdc install --auto-sign app.hap --target <设备连接键>
 }
 ```
 
-预演模式下增加 `dryRun: true` 与 `commands` 数组。`cert list --json` 的 `materials` 数组包含包名、设备 UDID、团队、证书名称、颁发时间、到期时间、过期标记与材料目录。
+预演模式下增加 `dryRun: true` 与 `commands` 数组。`cert list --json` 的 `materials` 数组包含包名、设备 UDID、团队、证书名称、颁发时间、到期时间、过期标记与材料目录。`targets --json` 输出 `schema`、`ok` 与 `targets` 数组，数组元素包含 `connectKey`、`connType`、`status`、`devName` 与 `authorized`。
 
 ## 构建
 
@@ -162,7 +162,9 @@ betterhdc uninstall com.example.app
 
 如果本机已经运行官方 `hdc` 服务，先执行 `hdc kill`，避免旧服务占用端口并拒绝识别新增命令。
 
-`install` 失败时输出 bundle manager 的原始错误码与中文处理建议，并返回非零退出码。常见错误码：
+未知命令输出中文提示并以退出码 2 结束；命令格式不被服务端接受时输出服务端的失败信息并以退出码 1 结束，两者都可以交给脚本判断。
+
+`install --auto-sign` 失败时输出 bundle manager 的原始错误码与中文处理建议，并返回非零退出码。常见错误码：
 
 | 错误码 | 含义 | 处理方式 |
 | --- | --- | --- |
