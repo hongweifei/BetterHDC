@@ -1277,6 +1277,14 @@ int HdcClient::ReadChannel(HChannel hChannel, uint8_t *buf, const int bytesIO)
     if (WaitForSpawn(s)) {
         return 0;
     }
+    if (strncmp(command.c_str(), CMDSTR_SHELL.c_str(), CMDSTR_SHELL.size()) != 0 &&
+        s.compare(0, MESSAGE_FAIL.size(), MESSAGE_FAIL) == 0) {
+        RuntimeConfig::Instance().commandExitCode = 1;
+        if (s.find(UNKNOWN_COMMAND_ECHO) != string::npos) {
+            fprintf(stderr, "[失败] 服务端不认识该命令：用法见 betterhdc --help；"
+                            "若本机 hdc 服务由其他工具启动，先执行 betterhdc kill 再重试\n");
+        }
+    }
     s = ListTargetsAll(s);
     if (g_show) {
 #ifdef _WIN32

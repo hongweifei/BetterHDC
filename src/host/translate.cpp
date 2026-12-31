@@ -626,7 +626,7 @@ string String2FormatCommand(const char *inputRaw, int sizeInputRaw, FormatComman
         outCmd->parameters = input;
 #endif
     } else {
-        stringError = "Unknown command...";
+        stringError = UNKNOWN_COMMAND_ECHO;
         outCmd->bJumpDo = true;
     }
 #ifdef HDC_DEBUG

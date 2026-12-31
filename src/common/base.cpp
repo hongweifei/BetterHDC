@@ -89,6 +89,7 @@ const string CMDSTR_SOFTWARE_HELP = "help";
 const string CMDSTR_SERVICE_KILL = "kill";
 const string CMDSTR_LIST_TARGETS = "list targets";
 const string CMDSTR_TARGETS = "targets";
+const string UNKNOWN_COMMAND_ECHO = "Unknown command...";
 const string CMDSTR_WAIT_FOR = "wait";
 const string CMDSTR_CONNECT_TARGET = "tconn";
 const string CMDSTR_CONNECT_ANY = "any";

@@ -38,6 +38,9 @@ using namespace HdcTest;
 using namespace Hdc;
 
 namespace Hdc {
+// 选项说明与 GetCommandlineOptions 的 getopt 参数保持一致，带参数的选项后面跟一个冒号
+const char HDC_OPTIONS[] = "hvpfmncs:Sd:e:t:l:o:Ni:L:";
+
 // return value: 0 == not command, 1 == one command, 2 == double command
 int IsRegisterCommand(string &outCommand, const char *cmd, const char *cmdnext)
 {
@@ -201,6 +204,42 @@ static bool CheckCommand(const std::string& commands)
         return false;
     }
     return true;
+}
+
+// 带参数的选项后面跟着一个参数，它不属于命令
+static bool OptionTakesValue(char option)
+{
+    for (size_t i = 0; HDC_OPTIONS[i] != '\0'; ++i) {
+        if (HDC_OPTIONS[i] == option) {
+            return HDC_OPTIONS[i + 1] == ':';
+        }
+    }
+    return false;
+}
+
+// 返回命令行里第一个不是已注册命令的单词；命令存在或者只有选项时返回 nullptr。
+// 位置参数里允许出现设备连接键，因此只有整条命令都没有已注册命令时才报告未知命令。
+static const char *FindUnknownCommand(int argc, const char *argv[])
+{
+    const char *candidate = nullptr;
+    for (int i = 1; i < argc; ++i) {
+        const char *argument = argv[i];
+        if (argument[0] == '-') {
+            if (strlen(argument) == 2 && OptionTakesValue(argument[1]) && i + 1 < argc) {
+                ++i;
+            }
+            continue;
+        }
+        const char *next = (i == argc - 1) ? nullptr : argv[i + 1];
+        string command;
+        if (IsRegisterCommand(command, argument, next) > 0) {
+            return nullptr;
+        }
+        if (candidate == nullptr) {
+            candidate = argument;
+        }
+    }
+    return candidate;
 }
 
 int RunClientMode(string &commands)
@@ -431,7 +470,7 @@ bool GetCommandlineOptions(int optArgc, const char *optArgv[])
     bool needExit = false;
     opterr = 0;
     // get option parameters first
-    while ((ch = getopt(optArgc, const_cast<char *const*>(optArgv), "hvpfmncs:Sd:e:t:l:o:Ni:L:")) != -1) {
+    while ((ch = getopt(optArgc, const_cast<char *const*>(optArgv), HDC_OPTIONS)) != -1) {
         switch (ch) {
             case 'h': {
                 string usage = Hdc::TranslateCommand::Usage();
@@ -649,6 +688,11 @@ int main(int argc, const char *argv[])
             Base::SetLogLevel(LOG_INFO);
         }
 
+        if (const char *unknownCommand = FindUnknownCommand(argc, argv)) {
+            fprintf(stderr, "[失败] 未知命令：%s\n", unknownCommand);
+            fprintf(stderr, "[下一步] 使用 betterhdc --help 查看已有命令\n");
+            return 2;
+        }
         CheckSpawnSubParam(commands);
         int exitCode = Hdc::RunClientMode(commands);
         Hdc::Base::RemoveLogCache();

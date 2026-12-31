@@ -158,6 +158,7 @@ extern const string HANDSHAKE_MESSAGE;  // sep not char '-', not more than 11 by
 const string HANDSHAKE_FAILED = "HS FAILED";
 extern const string PACKET_FLAG;  // Must be 2 bytes, representing the abbreviation for hdc work
 extern const string EMPTY_ECHO;
+extern const string UNKNOWN_COMMAND_ECHO;
 const string MESSAGE_INFO = "[Info]";
 extern const string MESSAGE_FAIL;
 extern const string MESSAGE_SUCCESS;
