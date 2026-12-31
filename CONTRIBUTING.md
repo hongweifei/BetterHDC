@@ -40,7 +40,7 @@ git checkout -B master OpenHarmony-v6.0-Release
 - 类型取值为 `build`、`feat`、`docs`、`chore`、`fix`、`refactor`、`test`。
 - 示例：`feat: 增加 targets 的 JSON 输出`。
 - 需要说明原因、影响或取舍时，在空行之后写中文正文，每段使用完整句子，不写过程记录。
-- 不出现期数、阶段、本期、临时、待办或 TODO 这类词。
+- 不使用内部过程用语。
 - 不提交构建产物、签名材料与账号凭据。
 - 保留 Apache-2.0 许可证、`NOTICE` 与所有上游版权头。
 - 修改命令行为时同时更新 `README.md` 的命令说明。
