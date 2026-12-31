@@ -17,6 +17,7 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 #include "log.h"
 #include "securec.h"
 
