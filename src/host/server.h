@@ -56,6 +56,7 @@ public:
     void *clsServerForClient = nullptr;
     std::atomic<uint32_t> lastErrorNum;
     void PrintCmdLogEx(const string &cmdStr);
+    string GetDaemonMapJson();
 private:
     void ClearInstanceResource() override;
     void BuildDaemonVisableLine(HDaemonInfo hdi, bool fullDisplay, string &out);

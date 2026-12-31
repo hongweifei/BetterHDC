@@ -16,6 +16,7 @@
 #ifndef HDC_RUNTIME_CONFIG_H
 #define HDC_RUNTIME_CONFIG_H
 
+#include <atomic>
 #include <string>
 
 namespace Hdc {
@@ -40,6 +41,8 @@ public:
     std::string subserverPort = "";
     std::string subserverSerial = "";
     std::string subserverLogFileName = "";
+
+    std::atomic<int> commandExitCode{0};
 
 private:
     RuntimeConfig() = default;

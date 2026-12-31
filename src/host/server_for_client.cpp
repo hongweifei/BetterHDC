@@ -759,6 +759,11 @@ void HdcServerForClient::GetTargetList(HChannel hChannel, void *formatCommandInp
 {
     TranslateCommand::FormatCommand *formatCommand = (TranslateCommand::FormatCommand *)formatCommandInput;
     HdcServer *ptrServer = (HdcServer *)clsServer;
+    if (formatCommand->parameters == "json") {
+        EchoClient(hChannel, MSG_OK, ptrServer->GetDaemonMapJson());
+        hChannel->isSuccess = true;
+        return;
+    }
     uint16_t cmd = OP_GET_STRLIST;
     if (formatCommand->parameters == "v") {
         cmd = OP_GET_STRLIST_FULL;
@@ -1369,8 +1374,9 @@ bool HdcServerForClient::DoCommand(HChannel hChannel, void *formatCommandInput, 
     TranslateCommand::FormatCommand *formatCommand = (TranslateCommand::FormatCommand *)formatCommandInput;
 #ifdef __OHOS__
     if ((!hChannel->hChildWorkTCP.loop && !hChannel->hChildWorkUds.loop) ||
+        formatCommand->cmdFlag == CMD_KERNEL_TARGET_LIST ||
 #else
-    if (!hChannel->hChildWorkTCP.loop ||
+    if (formatCommand->cmdFlag == CMD_KERNEL_TARGET_LIST || !hChannel->hChildWorkTCP.loop ||
 #endif
         formatCommand->cmdFlag == CMD_FORWARD_REMOVE ||
 #ifdef HOST_OHOS

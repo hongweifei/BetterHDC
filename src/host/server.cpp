@@ -340,6 +340,69 @@ string HdcServer::GetDaemonMapList(uint8_t opType)
     return ret;
 }
 
+static string JsonEscape(const string &input)
+{
+    string output;
+    output.reserve(input.size());
+    for (char ch : input) {
+        switch (ch) {
+            case '\\':
+                output += "\\\\";
+                break;
+            case '"':
+                output += "\\\"";
+                break;
+            case '\n':
+                output += "\\n";
+                break;
+            case '\r':
+                output += "\\r";
+                break;
+            case '\t':
+                output += "\\t";
+                break;
+            default:
+                output += ch;
+                break;
+        }
+    }
+    return output;
+}
+
+string HdcServer::GetDaemonMapJson()
+{
+    string ret = "{\"schema\":1,\"targets\":[";
+    bool first = true;
+    uv_rwlock_rdlock(&daemonAdmin);
+    for (const auto &item : mapDaemon) {
+        HDaemonInfo hdi = item.second;
+        if (!hdi) {
+            continue;
+        }
+        string connType = conTypeDetail[CONN_UNKNOWN];
+        if (hdi->connType < CONN_UNKNOWN) {
+            connType = conTypeDetail[hdi->connType];
+        }
+        string status = conStatusDetail[STATUS_UNKNOW];
+        if (hdi->connStatus < STATUS_UNAUTH) {
+            status = (hdi->connStatus == STATUS_CONNECTED && hdi->daemonAuthStatus == DAEOMN_UNAUTHORIZED) ?
+                conStatusDetail[STATUS_UNAUTH] : conStatusDetail[hdi->connStatus];
+        }
+        if (!first) {
+            ret += ",";
+        }
+        first = false;
+        ret += Base::StringFormat(
+            "{\"connectKey\":\"%s\",\"connType\":\"%s\",\"status\":\"%s\",\"devName\":\"%s\",\"authorized\":%s}",
+            JsonEscape(hdi->connectKey).c_str(), JsonEscape(connType).c_str(), JsonEscape(status).c_str(),
+            JsonEscape(hdi->devName).c_str(),
+            (hdi->daemonAuthStatus == DAEOMN_UNAUTHORIZED) ? "false" : "true");
+    }
+    uv_rwlock_rdunlock(&daemonAdmin);
+    ret += "]}";
+    return ret;
+}
+
 void HdcServer::GetDaemonMapOnlyOne(HDaemonInfo &hDaemonInfoInOut)
 {
     uv_rwlock_rdlock(&daemonAdmin);
@@ -593,12 +656,15 @@ bool HdcServer::HandleAuthPubkeyMsg(HSession hSession, SessionHandShake &handsha
     connectValidation = HdcValidation::GetConnectValidationParam();
     WRITE_LOG(LOG_FATAL, "connectValidation %d", connectValidation);
 #endif
+#ifdef HOST_OHOS
     if (connectValidation == VALIDATION_HDC_HOST || connectValidation == VALIDATION_HDC_HOST_AND_DAEMON) {
         if (!HdcValidation::GetPublicKeyHashInfo(handshake.buf)) {
             WRITE_LOG(LOG_FATAL, "load public key failed");
             return false;
         }
-    } else {
+    } else
+#endif
+    {
         if (!HdcAuth::GetPublicKeyinfo(handshake.buf)) {
             WRITE_LOG(LOG_FATAL, "load public key failed");
             lastErrorNum = 0x000005; // E000005: load public key failed
@@ -620,6 +686,7 @@ bool HdcServer::HandleAuthSignatureMsg(HSession hSession, SessionHandShake &hand
 #ifdef HOST_OHOS
     connectValidation = HdcValidation::GetConnectValidationParam();
 #endif
+#ifdef HOST_OHOS
     if (connectValidation == VALIDATION_HDC_HOST || connectValidation == VALIDATION_HDC_HOST_AND_DAEMON) {
         std::string pemStr;
         HdcValidation::GetPrivateKeyInfo(pemStr);
@@ -627,7 +694,9 @@ bool HdcServer::HandleAuthSignatureMsg(HSession hSession, SessionHandShake &hand
             WRITE_LOG(LOG_FATAL, "sign failed");
             return false;
         }
-    } else {
+    } else
+#endif
+    {
         if (!HdcAuth::RsaSignAndBase64(handshake.buf, hSession->verifyType)) {
             WRITE_LOG(LOG_FATAL, "sign failed");
             return false;

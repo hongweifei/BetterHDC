@@ -178,6 +178,7 @@ extern const string CMDSTR_SERVICE_KILL;
 extern const string CMDSTR_SERVER_LOG_LEVEL;
 const string CMDSTR_GENERATE_KEY = "keygen";
 extern const string CMDSTR_LIST_TARGETS;
+extern const string CMDSTR_TARGETS;
 extern const string CMDSTR_CHECK_SERVER;
 extern const string CMDSTR_CHECK_DEVICE;
 extern const string CMDSTR_WAIT_FOR;

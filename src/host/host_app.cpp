@@ -14,6 +14,7 @@
  */
 #include "host_app.h"
 #include "compress.h"
+#include "runtime_config.h"
 
 namespace Hdc {
 HdcHostApp::HdcHostApp(HTaskInfo hTaskInfo)
@@ -91,6 +92,7 @@ bool HdcHostApp::BeginInstall(CtxFile *context, const char *command)
     }
     if (!context->taskQueue.size()) {
         LogMsg(MSG_FAIL, "[E006001] Not any installation package was found");
+        RuntimeConfig::Instance().commandExitCode = 1;
         goto Finish;
     }
     // remove repeate
@@ -230,6 +232,10 @@ bool HdcHostApp::CommandDispatch(const uint16_t command, uint8_t *payload, const
             }
             AppModType mode = static_cast<AppModType>(payload[0]);
             string s = Base::PayloadToString(payload, payloadSize, cmdOffset);
+            bool reportedSuccess = s.find("successfully") != string::npos;
+            bool reportedFailure = s.find("error:") != string::npos || s.find("failed") != string::npos;
+            bool installSucceeded = !reportedFailure && (reportedSuccess || (payloadSize > 1 && payload[1] != 0));
+            RuntimeConfig::Instance().commandExitCode = installSucceeded ? 0 : 1;
             ret = CheckInstallContinue(mode, s.c_str());
             break;
         }

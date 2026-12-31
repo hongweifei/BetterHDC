@@ -18,6 +18,7 @@
 #endif
 
 #include "base.h"
+#include "runtime_config.h"
 #ifndef TEST_HASH
 #include "hdc_hash_gen.h"
 #endif
@@ -355,6 +356,7 @@ string HdcClient::AutoConnectKey(string &doCommand, const string &preConnectKey)
     vecNoConnectKeyCommand.push_back(CMDSTR_SPAWN_SUB);
     vecNoConnectKeyCommand.push_back(CMDSTR_KILLALL_SUB);
     vecNoConnectKeyCommand.push_back(CMDSTR_LIST_TARGETS);
+    vecNoConnectKeyCommand.push_back(CMDSTR_TARGETS);
     vecNoConnectKeyCommand.push_back(CMDSTR_CHECK_SERVER);
     vecNoConnectKeyCommand.push_back(CMDSTR_SERVER_LOG_LEVEL);
     vecNoConnectKeyCommand.push_back(CMDSTR_CONNECT_TARGET);
@@ -611,7 +613,8 @@ int HdcClient::ExecuteCommand(const string &commandIn)
         !strncmp(commandIn.c_str(), CMDSTR_FILE_RECV.c_str(), CMDSTR_FILE_RECV.size())) {
         WRITE_LOG(LOG_DEBUG, "Set file send mode");
         channel->remote = RemoteType::REMOTE_FILE;
-    } else if (!strncmp(commandIn.c_str(), CMDSTR_APP_INSTALL.c_str(), CMDSTR_APP_INSTALL.size())) {
+    } else if (!strncmp(commandIn.c_str(), CMDSTR_APP_INSTALL.c_str(), CMDSTR_APP_INSTALL.size()) ||
+               !strncmp(commandIn.c_str(), CMDSTR_APP_UNINSTALL.c_str(), CMDSTR_APP_UNINSTALL.size())) {
         channel->remote = RemoteType::REMOTE_APP;
     }
     command = commandIn;
@@ -1254,6 +1257,14 @@ int HdcClient::ReadChannel(HChannel hChannel, uint8_t *buf, const int bytesIO)
         fprintf(stdout, "Client version:%s, server version:%s\n", Base::GetVersion().c_str(), version.c_str());
         fflush(stdout);
         return 0;
+    }
+    if (bytesIO > static_cast<int>(sizeof(uint16_t)) &&
+        (!strncmp(command.c_str(), CMDSTR_APP_INSTALL.c_str(), CMDSTR_APP_INSTALL.size()) ||
+         !strncmp(command.c_str(), CMDSTR_APP_UNINSTALL.c_str(), CMDSTR_APP_UNINSTALL.size()))) {
+        string result(reinterpret_cast<char *>(buf + sizeof(uint16_t)), bytesIO - sizeof(uint16_t));
+        if (result.find("error:") != string::npos) {
+            RuntimeConfig::Instance().commandExitCode = 1;
+        }
     }
     if (DispatchRemoteTask(hChannel, cmd, buf, bytesIO)) {
         return 0;

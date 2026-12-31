@@ -45,6 +45,7 @@ int IsRegisterCommand(string &outCommand, const char *cmd, const char *cmdnext)
     static const vector<string> registerCommand = {
         CMDSTR_SOFTWARE_VERSION, CMDSTR_SOFTWARE_HELP,
         CMDSTR_TARGET_DISCOVER, CMDSTR_LIST_TARGETS,
+        CMDSTR_TARGETS,
         CMDSTR_CHECK_SERVER, CMDSTR_CHECK_DEVICE,
         CMDSTR_WAIT_FOR, CMDSTR_CONNECT_ANY,
         CMDSTR_CONNECT_TARGET, CMDSTR_TARGET_RECONNECT,
@@ -241,7 +242,7 @@ int RunClientMode(string &commands)
         uv_sleep(START_SERVER_FOR_CLIENT_TIME);  // give time to start serverForClient,at least 200ms
     }
     client.Initial(connectKey);
-    client.ExecuteCommand(commands.c_str());
+    int commandResult = client.ExecuteCommand(commands.c_str());
 #ifdef HOST_OHOS
     if (!strncmp(commands.c_str(), CMDSTR_SERVICE_KILL.c_str(), CMDSTR_SERVICE_KILL.size())) {
         //server need restart
@@ -252,7 +253,10 @@ int RunClientMode(string &commands)
         }
     }
 #endif
-    return 0;
+    if (commandResult != 0) {
+        return commandResult;
+    }
+    return RuntimeConfig::Instance().commandExitCode.load();
 }
 
 #ifdef __OHOS__
@@ -641,9 +645,9 @@ int main(int argc, const char *argv[])
         }
 
         CheckSpawnSubParam(commands);
-        Hdc::RunClientMode(commands);
+        int exitCode = Hdc::RunClientMode(commands);
         Hdc::Base::RemoveLogCache();
-        _exit(0);
+        _exit(exitCode);
     }
     WRITE_LOG(LOG_DEBUG, "!!!!!!!!!Main finish main");
     Hdc::Base::RemoveLogCache();

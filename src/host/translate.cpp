@@ -496,6 +496,13 @@ string String2FormatCommand(const char *inputRaw, int sizeInputRaw, FormatComman
         if (strstr(input.c_str(), " -v")) {
             outCmd->parameters = "v";
         }
+    } else if (IsWholeCommandOrHasParameter(input, CMDSTR_TARGETS)) {
+        outCmd->cmdFlag = CMD_KERNEL_TARGET_LIST;
+        if (strstr(input.c_str(), "--json")) {
+            outCmd->parameters = "json";
+        } else if (strstr(input.c_str(), "-v")) {
+            outCmd->parameters = "v";
+        }
     } else if (!strncmp(input.c_str(), CMDSTR_SERVICE_START.c_str(), CMDSTR_SERVICE_START.size())) {
         outCmd->cmdFlag = CMD_SERVICE_START;
     }

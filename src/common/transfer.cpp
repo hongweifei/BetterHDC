@@ -26,6 +26,9 @@
 #ifdef HDC_SUPPORT_REPORT_COMMAND_EVENT
 #include "command_event_report.h"
 #endif
+#ifdef HDC_HOST
+#include "runtime_config.h"
+#endif
 
 #include "memory_pool.h"
 
@@ -466,6 +469,9 @@ void HdcTransferBase::OnFileIO(uv_fs_t *req)
 void HdcTransferBase::OnFileOpenFailed(CtxFile *context)
 {
     HdcTransferBase *thisClass = (HdcTransferBase *)context->thisClass;
+#ifdef HDC_HOST
+    RuntimeConfig::Instance().commandExitCode = 1;
+#endif
     if (context->isDir && context->master) {
         uint8_t payload = 1;
         thisClass->CommandDispatch(CMD_FILE_FINISH, &payload, 1);
