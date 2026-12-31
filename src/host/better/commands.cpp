@@ -268,49 +268,22 @@ bool GetTargetKey(const std::string &self, const Options &options, std::string &
     std::vector<TargetEntry> entries;
     ProcessResult result = RunProcess({self, "targets", "--json"}, 30);
     JsonValue root;
-    bool parsed = false;
-    if (result.started && result.exitCode == 0 && JsonValue::Parse(result.output, root)) {
-        const JsonValue &targets = root.Get("targets");
-        if (targets.IsArray()) {
-            parsed = true;
-            for (const auto &item : targets.AsArray()) {
-                if (!item.IsObject()) {
-                    continue;
-                }
-                TargetEntry entry;
-                entry.key = item.GetString("connectKey");
-                entry.status = item.GetString("status");
-                if (item.Get("authorized").IsBool()) {
-                    entry.authorized = item.Get("authorized").AsBool();
-                }
-                if (!entry.key.empty()) {
-                    entries.push_back(entry);
-                }
-            }
-        }
+    if (!result.started || result.exitCode != 0 || !JsonValue::Parse(result.output, root) ||
+        !root.Get("targets").IsArray()) {
+        error = "无法获取设备列表，请确认 betterhdc 服务可以启动，且本机没有其他 hdc 服务占用端口";
+        return false;
     }
-    if (!parsed) {
-        ProcessResult listResult = RunProcess({self, "list", "targets", "-v"}, 30);
-        if (!listResult.started || listResult.exitCode != 0) {
-            error = "无法获取设备列表，请确认 hdc 服务可以启动";
-            return false;
+    for (const auto &item : root.Get("targets").AsArray()) {
+        if (!item.IsObject()) {
+            continue;
         }
-        std::istringstream stream(listResult.output + listResult.error);
-        std::string line;
-        while (std::getline(stream, line)) {
-            std::istringstream fields(line);
-            std::vector<std::string> parts;
-            std::string part;
-            while (fields >> part) {
-                parts.push_back(part);
-            }
-            if (parts.size() < 3 || parts[0] == "[Empty]") {
-                continue;
-            }
-            TargetEntry entry;
-            entry.key = parts[0];
-            entry.status = parts[2];
-            entry.authorized = entry.status == "Connected";
+        TargetEntry entry;
+        entry.key = item.GetString("connectKey");
+        entry.status = item.GetString("status");
+        if (item.Get("authorized").IsBool()) {
+            entry.authorized = item.Get("authorized").AsBool();
+        }
+        if (!entry.key.empty()) {
             entries.push_back(entry);
         }
     }
@@ -794,6 +767,9 @@ bool DeviceUdid(const Options &options, const std::string &self, Output &output,
     JsonValue root = JsonValue::Object();
     root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
     root["ok"] = JsonValue(true);
+    if (options.dryRun) {
+        root["dryRun"] = JsonValue(true);
+    }
     root["udid"] = JsonValue(udid);
     root["target"] = JsonValue(options.target);
     output.Success(root);
@@ -824,11 +800,18 @@ bool CertApply(const Options &options, const std::string &self, Output &output, 
     if (!ApplyMaterial(options, self, bundle, udid, output, material, reused, exitCode)) {
         return true;
     }
-    output.Text(reused ? "已存在有效签名材料，未重复申请。使用 --force 可重新申请。"
-                       : "证书与 Profile 已保存到 " + GetMaterialPaths(material).directory);
+    if (options.dryRun) {
+        output.Text("预演完成，未写入文件。");
+    } else {
+        output.Text(reused ? "已存在有效签名材料，未重复申请。使用 --force 可重新申请。"
+                           : "证书与 Profile 已保存到 " + GetMaterialPaths(material).directory);
+    }
     JsonValue root = JsonValue::Object();
     root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
     root["ok"] = JsonValue(true);
+    if (options.dryRun) {
+        root["dryRun"] = JsonValue(true);
+    }
     root["reused"] = JsonValue(reused);
     root["bundleName"] = JsonValue(material.bundleName);
     root["udid"] = JsonValue(material.udid);

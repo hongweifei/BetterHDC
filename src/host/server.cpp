@@ -371,7 +371,7 @@ static string JsonEscape(const string &input)
 
 string HdcServer::GetDaemonMapJson()
 {
-    string ret = "{\"schema\":1,\"targets\":[";
+    string ret = "{\"schema\":1,\"ok\":true,\"targets\":[";
     bool first = true;
     uv_rwlock_rdlock(&daemonAdmin);
     for (const auto &item : mapDaemon) {
