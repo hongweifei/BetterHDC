@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 
 set(BETTERHDC_DEPS_PREFIX "" CACHE PATH "Prefix containing libuv, OpenSSL, libusb and lz4")
-set(BETTERHDC_BUILD_TESTS OFF CACHE BOOL "Build the fork test targets")
+set(BETTERHDC_BUILD_TESTS ON CACHE BOOL "Build the fork test targets")
 
 set(BETTERHDC_HOST_SOURCES
     src/host/client.cpp
@@ -30,6 +30,14 @@ set(BETTERHDC_HOST_SOURCES
     src/host/subserver/subserver_process_info.cpp
     src/host/subserver/subserver_manager.cpp
     src/host/translate.cpp
+    src/host/better/agc.cpp
+    src/host/better/auth.cpp
+    src/host/better/commands.cpp
+    src/host/better/http.cpp
+    src/host/better/json.cpp
+    src/host/better/runner.cpp
+    src/host/better/store.cpp
+    src/host/better/tools.cpp
 )
 
 set(BETTERHDC_COMMON_SOURCES
@@ -109,6 +117,7 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/include/libusb/libusb.h
 target_include_directories(betterhdc PRIVATE
     src/common
     src/host
+    src/host/better
     ${CMAKE_CURRENT_BINARY_DIR}/include
     ${BETTERHDC_GENERATED_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bounds_checking_function/include
@@ -140,11 +149,20 @@ if(WIN32)
     find_library(BETTERHDC_LIBUSB_LIBRARY NAMES usb-1.0 libusb-1.0 PATHS ${BETTERHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
     find_path(BETTERHDC_LZ4_INCLUDE_DIR lz4.h PATHS ${BETTERHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
     find_library(BETTERHDC_LZ4_LIBRARY NAMES lz4 liblz4 PATHS ${BETTERHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
+    find_path(BETTERHDC_ZLIB_INCLUDE_DIR zlib.h PATHS ${BETTERHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
+    if(EXISTS ${BETTERHDC_DEPS_PREFIX}/lib/libzlibstatic.a)
+        set(BETTERHDC_ZLIB_LIBRARY ${BETTERHDC_DEPS_PREFIX}/lib/libzlibstatic.a)
+    elseif(EXISTS ${BETTERHDC_DEPS_PREFIX}/lib/libz.a)
+        set(BETTERHDC_ZLIB_LIBRARY ${BETTERHDC_DEPS_PREFIX}/lib/libz.a)
+    else()
+        find_library(BETTERHDC_ZLIB_LIBRARY NAMES z zlibstatic PATHS ${BETTERHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
+    endif()
     target_include_directories(betterhdc PRIVATE
         ${BETTERHDC_LIBUV_INCLUDE_DIR}
         ${BETTERHDC_OPENSSL_INCLUDE_DIR}
         ${BETTERHDC_LIBUSB_INCLUDE_DIR}
         ${BETTERHDC_LZ4_INCLUDE_DIR}
+        ${BETTERHDC_ZLIB_INCLUDE_DIR}
     )
     target_link_directories(betterhdc PRIVATE ${BETTERHDC_DEPS_PREFIX}/lib ${BETTERHDC_DEPS_PREFIX}/lib64)
     target_link_libraries(betterhdc PRIVATE
@@ -153,6 +171,7 @@ if(WIN32)
         ${BETTERHDC_LIBUV_LIBRARY}
         ${BETTERHDC_LIBUSB_LIBRARY}
         ${BETTERHDC_LZ4_LIBRARY}
+        ${BETTERHDC_ZLIB_LIBRARY}
         ws2_32 setupapi iphlpapi userenv advapi32 shell32 ole32 uuid gdi32 crypt32 dbghelp winpthread
     )
     target_link_options(betterhdc PRIVATE -static -static-libgcc -static-libstdc++)
@@ -162,11 +181,13 @@ else()
     pkg_check_modules(OPENSSL REQUIRED openssl)
     pkg_check_modules(LIBUSB REQUIRED libusb-1.0)
     pkg_check_modules(LZ4 REQUIRED liblz4)
+    find_package(ZLIB REQUIRED)
     target_include_directories(betterhdc PRIVATE
         ${LIBUV_INCLUDE_DIRS}
         ${OPENSSL_INCLUDE_DIRS}
         ${LIBUSB_INCLUDE_DIRS}
         ${LZ4_INCLUDE_DIRS}
+        ${ZLIB_INCLUDE_DIRS}
     )
     target_link_directories(betterhdc PRIVATE
         ${LIBUV_LIBRARY_DIRS}
@@ -179,6 +200,7 @@ else()
         ${OPENSSL_LIBRARIES}
         ${LIBUSB_LIBRARIES}
         ${LZ4_LIBRARIES}
+        ${ZLIB_LIBRARIES}
         pthread
         dl
     )
@@ -191,4 +213,36 @@ endif()
 
 if(BETTERHDC_BUILD_TESTS)
     enable_testing()
+    add_executable(betterhdc-tests
+        tests/tools_test.cpp
+        src/host/better/json.cpp
+        src/host/better/runner.cpp
+        src/host/better/store.cpp
+        src/host/better/tools.cpp
+    )
+    target_include_directories(betterhdc-tests PRIVATE
+        src/host/better
+        ${BETTERHDC_LIBUV_INCLUDE_DIR}
+        ${BETTERHDC_ZLIB_INCLUDE_DIR}
+        ${LIBUV_INCLUDE_DIRS}
+        ${ZLIB_INCLUDE_DIRS}
+    )
+    target_compile_definitions(betterhdc-tests PRIVATE
+        HDC_HOST
+        HARMONY_PROJECT
+        USE_CONFIG_UV_THREADS
+        SIZE_THREAD_POOL=128
+    )
+    target_link_libraries(betterhdc-tests PRIVATE
+        ${BETTERHDC_LIBUV_LIBRARY}
+        ${BETTERHDC_ZLIB_LIBRARY}
+        ${LIBUV_LIBRARIES}
+        ${ZLIB_LIBRARIES}
+    )
+    if(WIN32)
+        target_link_libraries(betterhdc-tests PRIVATE
+            ws2_32 setupapi iphlpapi userenv advapi32 shell32 ole32 uuid gdi32 crypt32 dbghelp winpthread)
+        target_link_options(betterhdc-tests PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
+    add_test(NAME betterhdc-tools COMMAND betterhdc-tests)
 endif()

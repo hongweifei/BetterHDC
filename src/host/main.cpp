@@ -15,6 +15,7 @@
 
 #include <iostream>
 #include "base.h"
+#include "better/commands.h"
 #include "forward.h"
 #include "runtime_config.h"
 #include "server.h"
@@ -596,6 +597,10 @@ static void CheckSpawnSubParam(const std::string& commands)
 // hdc -l4 - s ip:port list targets
 int main(int argc, const char *argv[])
 {
+    int betterExit = 0;
+    if (Hdc::Better::TryRun(argc, argv, betterExit)) {
+        return betterExit;
+    }
     RuntimeConfig& runtimeConfig = RuntimeConfig::Instance();
     Base::UpdateEnvCache();
 #ifdef _WIN32
