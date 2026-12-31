@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build libuv, OpenSSL, libusb, lz4 and securec for a host build.
+# Build libuv, OpenSSL, libusb, lz4, zlib and securec for a host build.
 # Usage: bash scripts/build-deps.sh linux|windows
 # Dependencies are written under third_party/deps/<platform>.
 # Exit codes: 0 on success, non-zero on a fetch or build failure.
@@ -65,6 +65,13 @@ cmake -S "$SRC_ROOT/lz4-1.9.4/build/cmake" -B "$SRC_ROOT/lz4-1.9.4/build" \
     "${CMAKE_ARGS[@]}" -DBUILD_SHARED_LIBS=OFF -DLZ4_BUILD_CLI=OFF -DLZ4_BUILD_LEGACY_LZ4C=OFF
 cmake --build "$SRC_ROOT/lz4-1.9.4/build" -j"$(nproc 2>/dev/null || echo 4)"
 cmake --install "$SRC_ROOT/lz4-1.9.4/build"
+
+fetch https://zlib.net/fossils/zlib-1.3.1.tar.gz "$SRC_ROOT/zlib.tar.gz"
+extract_tar_gz "$SRC_ROOT/zlib.tar.gz" "$SRC_ROOT/zlib-1.3.1"
+cmake -S "$SRC_ROOT/zlib-1.3.1" -B "$SRC_ROOT/zlib-1.3.1/build" \
+    "${CMAKE_ARGS[@]}" -DZLIB_BUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=OFF
+cmake --build "$SRC_ROOT/zlib-1.3.1/build" -j"$(nproc 2>/dev/null || echo 4)"
+cmake --install "$SRC_ROOT/zlib-1.3.1/build"
 
 fetch https://github.com/libusb/libusb/releases/download/v1.0.28/libusb-1.0.28.tar.bz2 "$SRC_ROOT/libusb.tar.bz2"
 extract_tar_bz2 "$SRC_ROOT/libusb.tar.bz2" "$SRC_ROOT/libusb-1.0.28"
