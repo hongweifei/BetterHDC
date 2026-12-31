@@ -1,65 +1,139 @@
-# hdc-OpenHarmony Device Connector<a name="EN-US_TOPIC_0000001149090043"></a>
+# BetterHDC
 
-- [hdc-OpenHarmony Device Connector<a name="EN-US_TOPIC_0000001149090043"></a>](#hdc-OpenHarmony-Device-Connector)
-  - [Introduction<a name="section662115419449"></a>](#introduction)
-  - [Architecture<a name="section15908143623714"></a>](#architecture)
-  - [Table of Contents<a name="section161941989596"></a>](#table-of-contents)
-    - [PC-side compilation instructions<a name="section129654513262"></a>](#pc-side-compilation-instructions)
-    - [Getting instructions on pc<a name="section129654513263"></a>](#getting-instructions-on-pc)
-  - [More help and docs<a name="section129654513264"></a>](#more-help-and-docs)
+BetterHDC 是 OpenHarmony `developtools_hdc` 的源码 fork。它在保留官方设备连接、文件传输、端口转发与 shell 能力的基础上，增加结构化设备列表与安装结果退出码，供脚本、CI 与自动化工具直接调用。
 
-## Introduction<a name="section662115419449"></a>
+基线提交：`openharmony/developtools_hdc` 的 `8efffcf2fa2f5d4f997f2de8eb287432959417c8`。
 
-hdc (OpenHarmony Device Connector) is a command-line tool for developers to connect and debug the device. The PC-side development machine uses the command-line tool hdc (for convenience, collectively referred to as hdc below). This tool needs to support deployment on Windows/Linux /Mac and other systems to connect and debug communication with OpenHarmony devices (or simulators). The PC-side hdc tool needs to release corresponding versions for the above development machine operating system platforms, and the device-side hdc daemon needs to follow the device image release including support for the simulator. The following will introduce the commonly used commands and usage examples of hdc.
+## 功能
 
-## Architecture<a name="section15908143623714"></a>
+官方 hdc 的 `install`、`uninstall`、`shell`、`file send`、`file recv`、`fport` 等命令保持原有参数与行为。
 
-hdc mainly consists of three parts:
+新增命令：
 
-1. The hdc client part: the client running on the development machine, the user can request to execute the corresponding hdc command under the command terminal of the development machine (windows cmd/linux shell), running on the development machine, other terminal debugging IDEs also include hdc client .
-
-2. The hdc server part: As a background process, it also runs on the development machine. The server manages the communication between the client and the device-side daemon, including the multiplexing of connections, the sending and receiving of data communication packets, and the direct processing of individual local commands.
-
-3. The hdc daemon part: the daemon is deployed on the OpenHarmony device running on demand, and is responsible for processing requests from the client side.
-
-## Table of Contents<a name="section161941989596"></a>
-
-```
-/developtools
-├── hdc # hdc code directory
-│ └── src
-│ ├── common # Code directory shared by the device side and the host side
-│ ├── daemon # Code directory on the device side
-│ ├── host # The code directory of the host
-│ └── test # Code directory of test case
+```text
+betterhdc targets [--json]
 ```
 
-### PC-side compilation instructions<a name="section129654513262"></a>
+`targets` 列出已连接设备。`--json` 输出一个 JSON 对象，字段如下：
 
-
-Compilation steps of hdc pc executable file:
-
-1. Compile command: Please refer to https://gitee.com/openharmony/build/blob/master/README_zh.md to compile the sdk instructions, execute the specified sdk compile command to compile the entire sdk, hdc will be compiled Pack it inside.
-
-2. Compile: Run the sdk compilation command adjusted above on the target development machine, and the normal compilation of hdc will be output to the relevant directory of the sdk platform; Note: Only the windows/linux version tools can be compiled in the ubuntu environment, and the mac version needs to be on the macos development machine Compile.
-
-
-### Getting instructions on pc<a name="section129654513263"></a>
-
-[1. Download sdk to obtain (recommended)](#section161941989591)
+```json
+{
+  "schema": 1,
+  "targets": [
+    {
+      "connectKey": "设备连接键",
+      "connType": "USB",
+      "status": "Connected",
+      "devName": "设备名称",
+      "authorized": true
+    }
+  ]
+}
 ```
-Download the dailybuilds or officially released sdk compressed package by visiting the community website, and unzip and extract it according to your platform to the corresponding directory toolchain
+
+`install` 与 `uninstall` 解析设备端 bundle manager 的输出，成功返回 `0`，失败返回非零退出码。官方 hdc 的客户端在命令结束后固定退出 `0`，不携带安装失败信息；BetterHDC 修正了这一行为。
+
+## 构建
+
+依赖：CMake 3.20 或更高版本、C++17 编译器、Python 3、libuv、OpenSSL、libusb、lz4。Windows 使用 MinGW-w64，不支持 MSVC。
+
+一条命令完成构建：
+
+```bash
+bash scripts/build.sh linux
+bash scripts/build.sh windows
+bash scripts/build.sh macos
 ```
 
-[2. Compile by yourself](#section161941989592)
+产物路径：
 
-For compilation, please refer to the separate section above. Prebuilt is no longer available in the prebuilt directory of this project warehouse.
+```text
+build/linux/betterhdc
+build/windows/betterhdc.exe
+build/macos/betterhdc
+```
 
+Linux 依赖示例：
 
-[3. Support operating environment](#section161941989593)
+```bash
+sudo apt-get install libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev python3
+```
 
-The linux version is recommended to be 64-bit above ubuntu 16.04, and other similar versions are also available; libc++.so quotes errors, please use ldd/readelf and other commands to check the library. Windows version is recommended. Windows 10 64-bit is recommended. If the lower version of the windows winusb library is missing, please use zadig to update the library. .
+macOS 依赖示例：
 
-## More help and docs<a name="section129654513264"></a>
+```bash
+brew install libuv openssl libusb lz4 pkg-config python3
+```
 
-Please check the Chinese description file ‘README_zh.md’ or raise an issue in the gitgee community.
+Windows 使用 MSYS2 MinGW-w64 时，安装 `mingw-w64-x86_64-gcc`、`mingw-w64-x86_64-cmake`、`mingw-w64-x86_64-libuv`、`mingw-w64-x86_64-openssl`、`mingw-w64-x86_64-libusb`、`mingw-w64-x86_64-lz4`，然后执行 `bash scripts/build.sh windows`。脚本读取 `MINGW_PREFIX`，直接使用 MSYS2 依赖。
+
+在 Linux 上为 Windows 交叉编译时，先执行 `bash scripts/build-deps.sh windows`。脚本下载并编译 libuv、OpenSSL、libusb、lz4 与 securec，产物写入 `third_party/deps/windows`。
+
+## 使用
+
+```bash
+betterhdc targets --json
+betterhdc shell bm get -u
+betterhdc file send local.hap /data/local/tmp/local.hap
+betterhdc file recv /data/local/tmp/local.hap local.hap
+betterhdc install -r app.hap
+betterhdc uninstall com.example.app
+```
+
+`install` 失败时，命令输出 bundle manager 的原始错误码与原因，并返回非零退出码。常见错误码：
+
+| 错误码 | 含义 | 处理方式 |
+| --- | --- | --- |
+| 9568322 | Profile 未包含当前设备 UDID | 重新申请包含该设备 UDID 的 Profile |
+| 9568332 | 已安装应用与新包签名不一致 | 卸载旧版本后重新安装 |
+| 9568289 | 申请了未授权的权限 | 调整模块权限并重新申请 Profile |
+| 9568320 | 安装包未签名 | 对 HAP 签名后重新安装 |
+
+## 与上游的关系
+
+上游主仓与镜像：
+
+```text
+https://gitee.com/openharmony/developtools_hdc.git
+https://github.com/openharmony/developtools_hdc.git
+```
+
+追上游 master：
+
+```bash
+git fetch upstream
+git merge upstream/master
+```
+
+切换到发布标签：
+
+```bash
+git fetch upstream --tags
+git checkout -B master OpenHarmony-v6.0-Release
+```
+
+上游标签保留在本地。更新后执行 `bash scripts/build.sh linux` 验证构建。
+
+## 限制与安全
+
+- 本版本不包含华为账号登录、证书申请与自动签名命令。签名材料由用户提供，签名工具由 HarmonyOS SDK 提供。
+- 不实现签名校验绕过，不伪造证书或 Profile，不分发他人的证书与 Profile。
+- 不缓存用户明文密码或令牌。
+- 不修改设备系统分区，不获取 root，不安装系统应用。
+- 在 Windows 上使用非 ASCII 路径可能导致文件传输失败，建议使用短 ASCII 临时目录。
+
+## 历史中的预编译文件
+
+上游早期提交包含三个预编译可执行文件：
+
+```text
+prebuilt/hdc.x86_64.exe
+prebuilt/windows/hdc-std.exe
+prebuilt/windows/hdc_std.exe
+```
+
+这些文件来自 OpenHarmony 上游仓库，遵循 Apache-2.0 许可证，本仓库的 HEAD 中不存在这些路径。它们不是 BetterHDC 的构建产物，也不是签名材料。
+
+## 许可证
+
+Apache-2.0。参见 `LICENSE` 与 `NOTICE`。

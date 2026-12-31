@@ -1,0 +1,18 @@
+BetterHDC
+Copyright 2026 BetterHDC contributors
+
+This product is a fork of OpenHarmony hdc (developtools_hdc),
+available at https://gitee.com/openharmony/developtools_hdc and
+https://github.com/openharmony/developtools_hdc.
+
+Upstream baseline commit:
+8efffcf2fa2f5d4f997f2de8eb287432959417c8
+
+The upstream work is Copyright (C) Huawei Device Co., Ltd. and is
+licensed under the Apache License, Version 2.0. The upstream LICENSE
+is retained in this repository. Copyright headers in the source files
+are unchanged.
+
+This product includes the OpenHarmony bounds checking function
+(third_party/bounds_checking_function), licensed under the Apache
+License, Version 2.0.
