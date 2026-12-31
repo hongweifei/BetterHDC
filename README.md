@@ -1,6 +1,6 @@
 # BetterHDC
 
-BetterHDC 是 OpenHarmony `developtools_hdc` 的源码 fork。它在保留官方设备连接、文件传输、端口转发与 shell 能力的基础上，增加结构化设备列表与安装结果退出码，供脚本、CI 与自动化工具直接调用。
+BetterHDC 是 OpenHarmony `developtools_hdc` 的源码 fork。它保留官方设备连接、文件传输、端口转发与 shell 能力，并增加华为账号登录、调试证书申请、HAP 签名与一键安装，供开发者和自动化脚本直接调用。
 
 基线提交：`openharmony/developtools_hdc` 的 `8efffcf2fa2f5d4f997f2de8eb287432959417c8`。
 
@@ -10,32 +10,108 @@ BetterHDC 是 OpenHarmony `developtools_hdc` 的源码 fork。它在保留官方
 
 新增命令：
 
-```text
-betterhdc targets [--json]
+| 命令 | 作用 |
+| --- | --- |
+| `betterhdc targets [--json]` | 列出已连接设备，输出连接键、类型、状态与授权状态 |
+| `betterhdc login [--yes]` | 打开浏览器登录华为账号，通过本地回环地址接收授权结果 |
+| `betterhdc logout` | 删除本地凭据，并说明远端会话的处理方式 |
+| `betterhdc device udid [--target <设备>]` | 读取设备 UDID，多设备时必须指定目标 |
+| `betterhdc cert apply --bundle <包名>` | 申请并保存调试证书与 Profile |
+| `betterhdc cert list` | 列出本机材料、有效期、绑定设备与过期状态 |
+| `betterhdc sign <hap> [--out <路径>]` | 使用本机材料签名并立即验签 |
+| `betterhdc install --auto-sign <hap>` | 检查材料、签名、验签并安装 |
+
+`login`、`logout`、`device`、`cert`、`sign` 与 `install --auto-sign` 支持 `--json` 与 `--dry-run`。`--dry-run` 输出将要执行的命令，不写入状态文件，不访问登录与 AGC 接口，不安装应用。
+
+### 登录
+
+```bash
+betterhdc login
+betterhdc login --yes
+betterhdc logout
 ```
 
-`targets` 列出已连接设备。`--json` 输出一个 JSON 对象，字段如下：
+`login` 复刻 DevEco Studio 自动签名的登录流程，使用未公开接口，账号存在被风控的可能。首次登录前会显示风险提示；脚本使用时追加 `--yes` 明确接受该风险。
+
+授权结果通过 `127.0.0.1` 的本地端口接收。浏览器完成登录后，页面会跳转到华为的登录成功页面。BetterHDC 不读取用户输入的密码，也不在进程参数、日志或错误信息中输出访问令牌。
+
+凭据保存在用户目录下的 `~/.betterhdc/credentials.json`，文件权限收敛为当前用户可读写。`logout` 删除该文件；DevEco 登录会话没有公开的远端注销接口，浏览器中的华为账号会话需要由用户在华为账号侧退出。
+
+### 设备与证书
+
+```bash
+betterhdc device udid
+betterhdc device udid --target <设备连接键>
+betterhdc cert apply --bundle com.example.app
+betterhdc cert apply --bundle com.example.app --force
+betterhdc cert list
+```
+
+设备存在多个时，`device udid`、`cert apply`、`sign` 与 `install --auto-sign` 都要求使用 `--target` 指定设备，不会自动选择第一台设备。设备连接键从 `betterhdc targets --json` 的 `connectKey` 获取。
+
+`cert apply` 依次完成以下工作：
+
+1. 生成 ECC 密钥对与证书请求。
+2. 读取 AppGallery Connect 团队列表。
+3. 登记当前设备 UDID。
+4. 申请调试证书并下载证书文件。
+5. 申请绑定包名、证书与设备的调试 Profile 并下载 Profile 文件。
+6. 校验 Profile，记录颁发时间与有效期。
+
+材料保存在 `~/.betterhdc/materials/<包名>_<设备UDID前缀>/`。`cert list` 读取 Profile 的实际有效期，材料过期或将在 30 天内过期时输出续期命令：
+
+```bash
+betterhdc cert apply --bundle com.example.app
+```
+
+账号下有多个团队时使用 `--team <团队ID>` 指定。当前版本只支持中国区华为账号。
+
+### 签名与自动安装
+
+```bash
+betterhdc sign app.hap
+betterhdc sign app.hap --out build/app-signed.hap
+betterhdc install --auto-sign app.hap
+betterhdc install --auto-sign app.hap --target <设备连接键>
+```
+
+`sign` 使用 `betterhdc cert apply` 保存的材料生成签名，调用 HarmonyOS SDK 中的 `hap-sign-tool.jar`，随后执行 `verify-app` 验签。签名产物默认写入 `~/.betterhdc/output/`，不覆盖原始 HAP。
+
+`install --auto-sign` 读取 HAP 的包名，检查当前设备的材料。材料缺失或过期时先申请材料，再签名、验签，最后调用官方 `install -r` 安装。安装失败时读取 bundle manager 的输出并转换为中文处理建议，进程以非零退出码结束。
+
+签名工具优先从 `DEVECO_SDK_HOME`、`OHOS_SDK_HOME` 等环境变量指向的 SDK 中查找 `hap-sign-tool.jar`。也可以设置 `BETTERHDC_HAP_SIGN_TOOL` 指向该文件。找不到工具时会输出获取方式，不会静默失败。
+
+### JSON 输出
+
+所有新增命令的 `--json` 输出包含 `schema` 与 `ok` 字段。成功示例：
 
 ```json
 {
   "schema": 1,
-  "targets": [
-    {
-      "connectKey": "设备连接键",
-      "connType": "USB",
-      "status": "Connected",
-      "devName": "设备名称",
-      "authorized": true
-    }
-  ]
+  "ok": true,
+  "bundleName": "com.example.app",
+  "udid": "0123456789ABCDEF",
+  "output": "/home/user/.betterhdc/output/app-signed.hap",
+  "verified": true
 }
 ```
 
-`install` 与 `uninstall` 解析设备端 bundle manager 的输出，成功返回 `0`，失败返回非零退出码。官方 hdc 的客户端在命令结束后固定退出 `0`，不携带安装失败信息；BetterHDC 修正了这一行为。
+失败示例：
+
+```json
+{
+  "schema": 1,
+  "ok": false,
+  "error": "签名材料已过期或文件不完整",
+  "action": "请执行 betterhdc cert apply --bundle com.example.app"
+}
+```
+
+预演模式下增加 `dryRun: true` 与 `commands` 数组。`cert list --json` 的 `materials` 数组包含包名、设备 UDID、团队、证书名称、颁发时间、到期时间、过期标记与材料目录。
 
 ## 构建
 
-依赖：CMake 3.20 或更高版本、C++17 编译器、Python 3、libuv、OpenSSL、libusb、lz4。Windows 使用 MinGW-w64，不支持 MSVC。
+依赖：CMake 3.20 或更高版本、C++17 编译器、Python 3、curl、JDK 17 或更高版本、libuv、OpenSSL、libusb、lz4、zlib。Windows 使用 MinGW-w64，不支持 MSVC。签名与安装还需要 HarmonyOS SDK 中的 `hap-sign-tool.jar`。
 
 一条命令完成构建：
 
@@ -56,7 +132,7 @@ build/macos/betterhdc
 Linux 依赖示例：
 
 ```bash
-sudo apt-get install libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev python3
+sudo apt-get install libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev curl python3
 ```
 
 macOS 依赖示例：
@@ -65,22 +141,28 @@ macOS 依赖示例：
 brew install libuv openssl libusb lz4 pkg-config python3
 ```
 
-Windows 使用 MSYS2 MinGW-w64 时，安装 `mingw-w64-x86_64-gcc`、`mingw-w64-x86_64-cmake`、`mingw-w64-x86_64-libuv`、`mingw-w64-x86_64-openssl`、`mingw-w64-x86_64-libusb`、`mingw-w64-x86_64-lz4`，然后执行 `bash scripts/build.sh windows`。脚本读取 `MINGW_PREFIX`，直接使用 MSYS2 依赖。
+macOS 使用系统 zlib。Windows 使用 MSYS2 MinGW-w64 时，安装 `mingw-w64-x86_64-gcc`、`mingw-w64-x86_64-cmake`、`mingw-w64-x86_64-libuv`、`mingw-w64-x86_64-openssl`、`mingw-w64-x86_64-libusb`、`mingw-w64-x86_64-lz4`、`mingw-w64-x86_64-zlib`，然后执行 `bash scripts/build.sh windows`。脚本读取 `MINGW_PREFIX`，直接使用 MSYS2 依赖。
 
-在 Linux 上为 Windows 交叉编译时，先执行 `bash scripts/build-deps.sh windows`。脚本下载并编译 libuv、OpenSSL、libusb、lz4 与 securec，产物写入 `third_party/deps/windows`。
+在 Linux 上为 Windows 交叉编译时，先执行 `bash scripts/build-deps.sh windows`。脚本下载并编译 libuv、OpenSSL、libusb、lz4、zlib 与 securec，产物写入 `third_party/deps/windows`。
 
-## 使用
+## 使用示例
 
 ```bash
 betterhdc targets --json
 betterhdc shell bm get -u
 betterhdc file send local.hap /data/local/tmp/local.hap
 betterhdc file recv /data/local/tmp/local.hap local.hap
-betterhdc install -r app.hap
+betterhdc login
+betterhdc device udid
+betterhdc cert apply --bundle com.example.app
+betterhdc sign app.hap
+betterhdc install --auto-sign app.hap
 betterhdc uninstall com.example.app
 ```
 
-`install` 失败时，命令输出 bundle manager 的原始错误码与原因，并返回非零退出码。常见错误码：
+如果本机已经运行官方 `hdc` 服务，先执行 `hdc kill`，避免旧服务占用端口并拒绝识别新增命令。
+
+`install` 失败时输出 bundle manager 的原始错误码与中文处理建议，并返回非零退出码。常见错误码：
 
 | 错误码 | 含义 | 处理方式 |
 | --- | --- | --- |
@@ -88,6 +170,35 @@ betterhdc uninstall com.example.app
 | 9568332 | 已安装应用与新包签名不一致 | 卸载旧版本后重新安装 |
 | 9568289 | 申请了未授权的权限 | 调整模块权限并重新申请 Profile |
 | 9568320 | 安装包未签名 | 对 HAP 签名后重新安装 |
+| 9568324 | 签名校验失败 | 检查证书、Profile 与密钥是否匹配，重新签名 |
+| 9568263 | 设备已安装更高版本 | 先卸载旧版本再安装 |
+
+## 测试
+
+构建测试目标并运行本地测试：
+
+```bash
+cmake --preset linux -DBETTERHDC_BUILD_TESTS=ON
+cmake --build --preset linux
+ctest --test-dir build/linux --output-on-failure
+```
+
+测试覆盖材料目录、凭据文件权限、材料清单、密钥与证书请求生成、签名、验签、Profile 解析、压缩 HAP 包名读取与失败分支。
+
+签名与 Profile 测试需要本机提供测试材料，通过以下环境变量指定；未设置时测试输出跳过说明：
+
+```text
+BETTERHDC_TEST_P12
+BETTERHDC_TEST_CER
+BETTERHDC_TEST_P7B
+BETTERHDC_TEST_HAP
+BETTERHDC_TEST_HAP_COMPRESSED
+BETTERHDC_TEST_KEY_ALIAS
+BETTERHDC_TEST_KEYSTORE_PASSWORD
+BETTERHDC_TEST_KEY_PASSWORD
+```
+
+登录、证书申请与真机安装需要真实华为账号、已登记设备及开发者模式，无法在离线环境验证。
 
 ## 与上游的关系
 
@@ -116,9 +227,11 @@ git checkout -B master OpenHarmony-v6.0-Release
 
 ## 限制与安全
 
-- 本版本不包含华为账号登录、证书申请与自动签名命令。签名材料由用户提供，签名工具由 HarmonyOS SDK 提供。
+- 登录与自动签名复刻 DevEco Studio 自动签名流程，使用未公开接口；账号存在被风控的可能。
 - 不实现签名校验绕过，不伪造证书或 Profile，不分发他人的证书与 Profile。
-- 不缓存用户明文密码或令牌。
+- 不缓存用户明文密码。访问令牌只写入本地凭据文件，文件权限收敛为当前用户可读写。
+- 不在日志、进程参数或错误信息中输出访问令牌与证书内容。
+- 当前版本只支持中国区华为账号。
 - 不修改设备系统分区，不获取 root，不安装系统应用。
 - 在 Windows 上使用非 ASCII 路径可能导致文件传输失败，建议使用路径较短的 ASCII 目录。
 
