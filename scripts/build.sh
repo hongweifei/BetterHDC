@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Build the BetterHDC host client for the current platform.
+# Usage: bash scripts/build.sh linux|windows|macos
+# Exit codes: 0 on success, 1 on a build or dependency failure, 2 on invalid usage.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

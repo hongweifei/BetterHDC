@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Build libuv, OpenSSL, libusb, lz4 and securec for a host build.
+# Usage: bash scripts/build-deps.sh linux|windows
+# Dependencies are written under third_party/deps/<platform>.
+# Exit codes: 0 on success, non-zero on a fetch or build failure.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
