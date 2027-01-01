@@ -226,6 +226,56 @@ int main()
     Check(!ParseProfile(tools, tempRoot + "/missing-profile.p7b", missingProfile, missingError),
           "缺失 Profile 必须失败");
 
+    // 非 ASCII：状态目录、材料目录、凭据与输出路径都含中文时必须可读可写。
+    {
+        std::string chineseRoot = (std::filesystem::temp_directory_path() / ("bhdc-中文-" + ProcessId())).string();
+        std::error_code code;
+        std::filesystem::remove_all(chineseRoot, code);
+        SetEnv("BHDC_HOME", chineseRoot);
+        Check(EnsureStateDirectories(error), "中文状态目录下创建目录：" + error);
+        const StatePaths paths = GetStatePaths();
+        Check(SaveCredentialsText("{\"accessToken\":\"token\"}", error), "中文路径写凭据：" + error);
+        std::string content;
+        Check(LoadCredentialsText(content, error) && content.find("token") != std::string::npos,
+              "中文路径读凭据：" + error);
+        Check(DeleteCredentials(error), "中文路径删凭据：" + error);
+
+        // 含中文的文件名与目录都要能创建、读写与删除。
+        const std::string directory = chineseRoot + "/输出 目录";
+        const std::string file = directory + "/安装包 示例.hap";
+        Check(CreatePrivateDirectory(directory, error), "中文输出目录：" + error);
+        {
+            std::ofstream stream(Utf8Path(file), std::ios::binary | std::ios::trunc);
+            stream << "hap";
+        }
+        Check(FileExists(file), "中文文件名写入后存在");
+        std::string bytes;
+        {
+            std::ifstream stream(Utf8Path(file), std::ios::binary);
+            bytes.assign(std::istreambuf_iterator<char>(stream), {});
+        }
+        Check(bytes == "hap", "中文文件名读取");
+        std::error_code removeOne;
+        std::filesystem::remove(Utf8Path(file), removeOne);
+        std::filesystem::remove_all(chineseRoot, removeOne);
+        SetEnv("BHDC_HOME", tempRoot);
+    }
+
+    // JSON 输出：非 ASCII 原样输出，控制字符必须转义，整段文本能被解析回来。
+    {
+        JsonValue value = JsonValue::Object();
+        value["deviceName"] = JsonValue("平板 设备");
+        value["path"] = JsonValue("/data/中文/路径");
+        value["note"] = JsonValue("含\t制表与\u0001控制字符");
+        const std::string dumped = value.Dump();
+        Check(dumped.find("平板 设备") != std::string::npos, "JSON 保留中文原文");
+        Check(dumped.find("\\u0001") != std::string::npos, "JSON 转义控制字符");
+        JsonValue roundTrip;
+        Check(JsonValue::Parse(dumped, roundTrip), "JSON 回读：" + dumped);
+        Check(roundTrip.GetString("deviceName") == "平板 设备", "JSON 中文回读");
+        Check(roundTrip.GetString("path") == "/data/中文/路径", "JSON 中文路径回读");
+    }
+
     std::error_code removeCode;
     std::filesystem::remove_all(tempRoot, removeCode);
     if (failures == 0) {

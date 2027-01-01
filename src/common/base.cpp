@@ -2432,9 +2432,43 @@ static void EchoLog(string &buf)
         return res;
     }
 
+    // 判断字节串是否已经是合法 UTF-8：已经是 UTF-8 时不再按 ANSI 代码页转换。
+    static bool IsValidUtf8(const char *src)
+    {
+        const unsigned char *cursor = reinterpret_cast<const unsigned char *>(src);
+        while (*cursor != 0) {
+            if (*cursor < 0x80) {
+                ++cursor;
+                continue;
+            }
+            size_t extra = 0;
+            if ((*cursor & 0xE0) == 0xC0) {
+                extra = 1;
+            } else if ((*cursor & 0xF0) == 0xE0) {
+                extra = 2;
+            } else if ((*cursor & 0xF8) == 0xF0) {
+                extra = 3;
+            } else {
+                return false;
+            }
+            for (size_t i = 0; i < extra; ++i) {
+                ++cursor;
+                if ((*cursor & 0xC0) != 0x80) {
+                    return false;
+                }
+            }
+            ++cursor;
+        }
+        return true;
+    }
+
     string UnicodeToUtf8(const char *src, bool reverse)
     {
 #if defined(_WIN32)
+        // 命令行参数已经是 UTF-8（main 里由宽字符转换而来），不再按 ANSI 代码页转换。
+        if (!reverse && IsValidUtf8(src)) {
+            return string(src);
+        }
         UINT from = CP_ACP;
         UINT to = CP_UTF8;
         int count = 0;

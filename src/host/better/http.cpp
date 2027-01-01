@@ -1,6 +1,7 @@
 #include "http.h"
 
 #include "runner.h"
+#include "store.h"
 
 #include <algorithm>
 #include <cctype>
@@ -490,7 +491,7 @@ HttpResult HttpDownload(const std::string &url, const std::string &destination)
     HttpResult result = RunCurl(arguments, {});
     if (!result.ok) {
         std::error_code code;
-        std::filesystem::remove(destination, code);
+        std::filesystem::remove(Utf8Path(destination), code);
     }
     return result;
 }

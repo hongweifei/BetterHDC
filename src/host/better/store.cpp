@@ -8,6 +8,8 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -20,6 +22,16 @@
 
 namespace Hdc {
 namespace Better {
+
+std::filesystem::path Utf8Path(const std::string &path)
+{
+#if defined(_WIN32)
+    // C++17 起 u8path 把 UTF-8 字节序列转换成宽字符路径，避免落回 ANSI 代码页。
+    return std::filesystem::u8path(path);
+#else
+    return std::filesystem::path(path);
+#endif
+}
 
 namespace {
 
@@ -39,7 +51,7 @@ std::string GetEnv(const char *name)
 
 std::string ReadFile(const std::string &path, bool &ok)
 {
-    std::ifstream stream(path, std::ios::binary);
+    std::ifstream stream(Utf8Path(path), std::ios::binary);
     if (!stream) {
         ok = false;
         return "";
@@ -224,8 +236,12 @@ bool RestrictFilePermissions(const std::string &path, bool directory, std::strin
     BOOL ok = GetSecurityDescriptorDacl(descriptor, &present, &dacl, &defaulted);
     DWORD status = ERROR_SUCCESS;
     if (ok && present && dacl != nullptr) {
-        status = SetNamedSecurityInfoA(const_cast<char *>(path.c_str()), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                       nullptr, nullptr, dacl, nullptr);
+        // 路径是 UTF-8，必须走宽字符接口，ANSI 版本在非中文代码页下找不到文件。
+        const std::wstring wide = Utf8Path(path).wstring();
+        std::vector<wchar_t> buffer(wide.begin(), wide.end());
+        buffer.push_back(L'\0');
+        status = SetNamedSecurityInfoW(buffer.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                       dacl, nullptr);
     } else {
         status = ERROR_INVALID_PARAMETER;
     }
@@ -248,7 +264,7 @@ bool RestrictFilePermissions(const std::string &path, bool directory, std::strin
 bool CreatePrivateDirectory(const std::string &path, std::string &error)
 {
     std::error_code code;
-    std::filesystem::create_directories(path, code);
+    std::filesystem::create_directories(Utf8Path(path), code);
     if (code) {
         error = "无法创建目录：" + path;
         return false;
@@ -274,7 +290,7 @@ bool WritePrivateFileAtomic(const std::string &path, const std::string &content,
 {
     std::string temporary = TemporaryPath(path);
     {
-        std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+        std::ofstream stream(Utf8Path(temporary), std::ios::binary | std::ios::trunc);
         if (!stream) {
             error = "无法写入文件：" + path;
             return false;
@@ -283,32 +299,39 @@ bool WritePrivateFileAtomic(const std::string &path, const std::string &content,
         if (!stream) {
             error = "无法写入文件：" + path;
             std::error_code code;
-            std::filesystem::remove(temporary, code);
+            std::filesystem::remove(Utf8Path(temporary), code);
             return false;
         }
     }
     if (!RestrictFilePermissions(temporary, false, error)) {
         std::error_code code;
-        std::filesystem::remove(temporary, code);
+        std::filesystem::remove(Utf8Path(temporary), code);
         return false;
     }
 #ifdef _WIN32
-    if (!MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+    // 路径是 UTF-8，必须走宽字符接口，ANSI 版本在非中文代码页下找不到文件。
+    const std::wstring wideTemporary = Utf8Path(temporary).wstring();
+    const std::wstring widePath = Utf8Path(path).wstring();
+    std::vector<wchar_t> temporaryBuffer(wideTemporary.begin(), wideTemporary.end());
+    temporaryBuffer.push_back(L'\0');
+    std::vector<wchar_t> pathBuffer(widePath.begin(), widePath.end());
+    pathBuffer.push_back(L'\0');
+    if (!MoveFileExW(temporaryBuffer.data(), pathBuffer.data(), MOVEFILE_REPLACE_EXISTING)) {
         error = "无法保存文件：" + path;
         std::error_code code;
-        std::filesystem::remove(temporary, code);
+        std::filesystem::remove(Utf8Path(temporary), code);
         return false;
     }
 #else
     std::error_code code;
-    std::filesystem::rename(temporary, path, code);
+    std::filesystem::rename(Utf8Path(temporary), Utf8Path(path), code);
     if (code) {
-        std::filesystem::remove(path, code);
-        std::filesystem::rename(temporary, path, code);
+        std::filesystem::remove(Utf8Path(path), code);
+        std::filesystem::rename(Utf8Path(temporary), Utf8Path(path), code);
         if (code) {
             error = "无法保存文件：" + path;
             std::error_code removeCode;
-            std::filesystem::remove(temporary, removeCode);
+            std::filesystem::remove(Utf8Path(temporary), removeCode);
             return false;
         }
     }
@@ -347,10 +370,10 @@ bool DeleteCredentials(std::string &error)
         return true;
     }
     std::error_code code;
-    if (!std::filesystem::exists(paths.credentialsFile, code)) {
+    if (!std::filesystem::exists(Utf8Path(paths.credentialsFile), code)) {
         return true;
     }
-    if (!std::filesystem::remove(paths.credentialsFile, code) || code) {
+    if (!std::filesystem::remove(Utf8Path(paths.credentialsFile), code) || code) {
         error = "无法删除凭据文件";
         return false;
     }
@@ -378,7 +401,7 @@ bool LoadCertificates(std::vector<Certificate> &certificates, std::string &error
     certificates.clear();
     StatePaths paths = GetStatePaths();
     std::error_code code;
-    if (paths.certificatesFile.empty() || !std::filesystem::exists(paths.certificatesFile, code)) {
+    if (paths.certificatesFile.empty() || !std::filesystem::exists(Utf8Path(paths.certificatesFile), code)) {
         return true;
     }
     bool ok = false;
@@ -436,7 +459,7 @@ bool LoadProfiles(std::vector<Profile> &profiles, std::string &error)
     profiles.clear();
     StatePaths paths = GetStatePaths();
     std::error_code code;
-    if (paths.profilesFile.empty() || !std::filesystem::exists(paths.profilesFile, code)) {
+    if (paths.profilesFile.empty() || !std::filesystem::exists(Utf8Path(paths.profilesFile), code)) {
         return true;
     }
     bool ok = false;

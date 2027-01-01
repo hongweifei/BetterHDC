@@ -1,6 +1,7 @@
 #include "json.h"
 
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <sstream>
 
@@ -282,7 +283,14 @@ std::string Escape(const std::string &text)
                 out += "\\t";
                 break;
             default:
-                out.push_back(ch);
+                // 其余控制字符必须转义，否则整段输出不是合法 JSON。
+                if (static_cast<unsigned char>(ch) < 0x20) {
+                    char buffer[8] = {};
+                    std::snprintf(buffer, sizeof(buffer), "\\u%04x", static_cast<unsigned char>(ch));
+                    out += buffer;
+                } else {
+                    out.push_back(ch);
+                }
                 break;
         }
     }

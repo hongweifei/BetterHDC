@@ -1,11 +1,15 @@
 #ifndef BHDC_STORE_H
 #define BHDC_STORE_H
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
 namespace Hdc {
 namespace Better {
+
+// 路径在内部一律按 UTF-8 处理，Windows 上调用 Win32 接口前转成宽字符。
+std::filesystem::path Utf8Path(const std::string &path);
 
 struct StatePaths {
     std::string root;

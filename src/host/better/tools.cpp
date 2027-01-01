@@ -45,7 +45,7 @@ const JsonValue *FindObject(const JsonValue &value, const std::string &key)
 
 std::string ReadAll(const std::string &path, bool &ok)
 {
-    std::ifstream stream(path, std::ios::binary);
+    std::ifstream stream(Utf8Path(path), std::ios::binary);
     if (!stream) {
         ok = false;
         return "";
@@ -237,7 +237,7 @@ ToolPaths DiscoverTools()
     ToolPaths tools;
     auto isFile = [](const std::string &path) {
         std::error_code code;
-        return std::filesystem::is_regular_file(path, code);
+        return std::filesystem::is_regular_file(Utf8Path(path), code);
     };
 
     tools.java = std::getenv("BHDC_JAVA") ? std::getenv("BHDC_JAVA") : "";
@@ -326,8 +326,8 @@ bool GenerateKeyAndCsr(const ToolPaths &tools, const std::string &p12Path, const
         return false;
     }
     std::error_code code;
-    bool hasP12 = std::filesystem::is_regular_file(p12Path, code);
-    bool hasCsr = std::filesystem::is_regular_file(csrPath, code);
+    bool hasP12 = std::filesystem::is_regular_file(Utf8Path(p12Path), code);
+    bool hasCsr = std::filesystem::is_regular_file(Utf8Path(csrPath), code);
     std::vector<std::vector<std::string>> pending;
     if (!hasP12) {
         pending.push_back({tools.java, "-jar", tools.hapSignTool, "generate-keypair", "-keyAlias", alias,
@@ -361,19 +361,20 @@ bool SignHap(const ToolPaths &tools, const SigningMaterial &material, const std:
         return false;
     }
     std::error_code code;
-    if (!std::filesystem::is_regular_file(input, code)) {
+    if (!std::filesystem::is_regular_file(Utf8Path(input), code)) {
         error = "找不到要签名的 HAP：" + input;
         return false;
     }
     CertificatePaths certificatePaths = GetCertificatePaths(material.certificate);
     ProfilePaths profilePaths = GetProfilePaths(material.profile);
-    if (!dryRun && (!std::filesystem::is_regular_file(certificatePaths.p12, code) ||
-                    !std::filesystem::is_regular_file(certificatePaths.cer, code) ||
-                    !std::filesystem::is_regular_file(profilePaths.p7b, code))) {
+    if (!dryRun && (!std::filesystem::is_regular_file(Utf8Path(certificatePaths.p12), code) ||
+                    !std::filesystem::is_regular_file(Utf8Path(certificatePaths.cer), code) ||
+                    !std::filesystem::is_regular_file(Utf8Path(profilePaths.p7b), code))) {
         error = "签名材料不完整，请执行 bhdc cert apply --bundle " + material.profile.bundleName;
         return false;
     }
-    if (std::filesystem::exists(output, code) && std::filesystem::equivalent(input, output, code)) {
+    if (std::filesystem::exists(Utf8Path(output), code) &&
+        std::filesystem::equivalent(Utf8Path(input), Utf8Path(output), code)) {
         error = "签名输出不能覆盖原始 HAP";
         return false;
     }
