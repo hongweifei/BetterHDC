@@ -70,8 +70,8 @@ void CopyFile(const std::string &source, const std::string &destination)
 
 int main()
 {
-    std::string tempRoot = (std::filesystem::temp_directory_path() / ("betterhdc-tests-" + ProcessId())).string();
-    SetEnv("BETTERHDC_HOME", tempRoot);
+    std::string tempRoot = (std::filesystem::temp_directory_path() / ("bhdc-tests-" + ProcessId())).string();
+    SetEnv("BHDC_HOME", tempRoot);
 
     {
 #ifdef _WIN32
@@ -102,27 +102,47 @@ int main()
 #endif
     Check(DeleteCredentials(error), "删除凭据：" + error);
 
-    Material material;
-    material.bundleName = "com.example.test";
-    material.udid = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
-    material.teamId = "team-1";
-    material.certId = "cert-1";
-    material.certName = "betterhdc-test";
-    material.createdAt = NowIso8601();
-    material.notAfter = "2035-01-01T00:00:00Z";
-    material.notAfterEpoch = 2051222400;
-    std::vector<Material> materials = {material};
-    Check(SaveMaterials(materials, error), "保存材料清单：" + error);
-    std::vector<Material> loaded;
-    Check(LoadMaterials(loaded, error) && loaded.size() == 1, "读取材料清单：" + error);
-    Check(FindMaterial(loaded, material.bundleName, material.udid) != nullptr, "查找材料");
+    std::string udid = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+    Certificate certificate;
+    certificate.teamId = "team-1";
+    certificate.certId = "cert-1";
+    certificate.certName = "bhdc-team-1";
+    certificate.createdAt = NowIso8601();
+    certificate.notAfter = "2035-01-01T00:00:00Z";
+    certificate.notAfterEpoch = 2051222400;
+    std::vector<Certificate> certificates = {certificate};
+    Check(SaveCertificates(certificates, error), "保存证书清单：" + error);
+    std::vector<Certificate> loadedCertificates;
+    Check(LoadCertificates(loadedCertificates, error) && loadedCertificates.size() == 1, "读取证书清单：" + error);
+    Check(FindCertificate(loadedCertificates, "team-1") != nullptr, "查找证书");
+
+    Profile firstProfile;
+    firstProfile.bundleName = "com.example.first";
+    firstProfile.udid = udid;
+    firstProfile.teamId = "team-1";
+    firstProfile.certName = certificate.certName;
+    firstProfile.createdAt = NowIso8601();
+    firstProfile.notAfter = certificate.notAfter;
+    firstProfile.notAfterEpoch = certificate.notAfterEpoch;
+    Profile secondProfile = firstProfile;
+    secondProfile.bundleName = "com.example.second";
+    std::vector<Profile> profiles = {firstProfile, secondProfile};
+    Check(SaveProfiles(profiles, error), "保存 Profile 清单：" + error);
+    std::vector<Profile> loadedProfiles;
+    Check(LoadProfiles(loadedProfiles, error) && loadedProfiles.size() == 2, "读取 Profile 清单：" + error);
+    Check(FindProfile(loadedProfiles, "com.example.second", udid) != nullptr, "查找 Profile");
+    // 证书按团队复用：两个包名共用同一份证书目录，Profile 目录按包名区分。
+    Check(GetCertificatePaths(certificate).directory.find("com.example") == std::string::npos,
+          "证书目录与包名无关");
+    Check(GetProfilePaths(firstProfile).directory != GetProfilePaths(secondProfile).directory,
+          "Profile 目录按包名区分");
 
     ToolPaths tools = DiscoverTools();
     if (!tools.ok) {
         std::cerr << "SKIP: 未找到 JDK 或 hap-sign-tool，跳过签名测试" << std::endl;
     } else {
-        MaterialPaths paths = GetMaterialPaths(material);
-        Check(CreatePrivateDirectory(paths.directory, error), "创建材料目录：" + error);
+        CertificatePaths paths = GetCertificatePaths(certificate);
+        Check(CreatePrivateDirectory(paths.directory, error), "创建证书目录：" + error);
         std::vector<std::string> commands;
         Check(GenerateKeyAndCsr(tools, paths.p12, paths.csr, "debugKey", "CN=BetterHDC Test", false, commands, error),
               "生成密钥与证书请求：" + error);
@@ -134,55 +154,59 @@ int main()
         }
         Check(csr.find("CERTIFICATE REQUEST") != std::string::npos, "证书请求格式");
 
-        std::string fixtureP12 = GetEnv("BETTERHDC_TEST_P12");
-        std::string fixtureCer = GetEnv("BETTERHDC_TEST_CER");
-        std::string fixtureP7b = GetEnv("BETTERHDC_TEST_P7B");
-        std::string fixtureHap = GetEnv("BETTERHDC_TEST_HAP");
+        std::string fixtureP12 = GetEnv("BHDC_TEST_P12");
+        std::string fixtureCer = GetEnv("BHDC_TEST_CER");
+        std::string fixtureP7b = GetEnv("BHDC_TEST_P7B");
+        std::string fixtureHap = GetEnv("BHDC_TEST_HAP");
         if (!fixtureP12.empty() && !fixtureCer.empty() && !fixtureP7b.empty() && !fixtureHap.empty()) {
-            Material signing;
-            signing.bundleName = "com.OpenHarmony.app.test";
-            signing.udid = material.udid;
-            signing.keystoreAlias = GetEnv("BETTERHDC_TEST_KEY_ALIAS");
-            if (signing.keystoreAlias.empty()) {
-                signing.keystoreAlias = "oh-app1-key-v1";
+            SigningMaterial signing;
+            signing.profile = firstProfile;
+            signing.certificate.teamId = certificate.teamId;
+            signing.certificate.keystoreAlias = GetEnv("BHDC_TEST_KEY_ALIAS");
+            if (signing.certificate.keystoreAlias.empty()) {
+                signing.certificate.keystoreAlias = "oh-app1-key-v1";
             }
-            signing.keystorePassword = GetEnv("BETTERHDC_TEST_KEYSTORE_PASSWORD");
-            signing.keyPassword = GetEnv("BETTERHDC_TEST_KEY_PASSWORD");
-            MaterialPaths signingPaths = GetMaterialPaths(signing);
-            Check(CreatePrivateDirectory(signingPaths.directory, error), "创建签名材料目录：" + error);
+            signing.certificate.keystorePassword = GetEnv("BHDC_TEST_KEYSTORE_PASSWORD");
+            signing.certificate.keyPassword = GetEnv("BHDC_TEST_KEY_PASSWORD");
+            CertificatePaths signingPaths = GetCertificatePaths(signing.certificate);
+            ProfilePaths signingProfilePaths = GetProfilePaths(signing.profile);
+            Check(CreatePrivateDirectory(signingPaths.directory, error), "创建签名证书目录：" + error);
+            Check(CreatePrivateDirectory(signingProfilePaths.directory, error), "创建签名 Profile 目录：" + error);
             CopyFile(fixtureP12, signingPaths.p12);
             CopyFile(fixtureCer, signingPaths.cer);
-            CopyFile(fixtureP7b, signingPaths.p7b);
-            std::string signedHap = paths.directory + "/signed.hap";
+            CopyFile(fixtureP7b, signingProfilePaths.p7b);
+            std::string signedHap = signingPaths.directory + "/signed.hap";
             bool signedOk = SignHap(tools, signing, fixtureHap, signedHap, "10", false, commands, error);
             Check(signedOk, "签名：" + error);
             bool verifiedOk = VerifyHap(tools, signedHap, false, commands, error);
             Check(verifiedOk, "验签：" + error);
 
-            Material wrong;
-            wrong.bundleName = "com.OpenHarmony.app.wrong";
-            wrong.udid = material.udid;
-            wrong.keystoreAlias = "debugKey";
-            MaterialPaths wrongPaths = GetMaterialPaths(wrong);
-            Check(CreatePrivateDirectory(wrongPaths.directory, error), "创建失败用例材料目录：" + error);
+            SigningMaterial wrong = signing;
+            wrong.profile.bundleName = "com.OpenHarmony.app.wrong";
+            wrong.certificate.certName = "wrong";
+            wrong.certificate.teamId = "team-wrong";
+            CertificatePaths wrongPaths = GetCertificatePaths(wrong.certificate);
+            ProfilePaths wrongProfilePaths = GetProfilePaths(wrong.profile);
+            Check(CreatePrivateDirectory(wrongPaths.directory, error), "创建失败用例证书目录：" + error);
+            Check(CreatePrivateDirectory(wrongProfilePaths.directory, error), "创建失败用例 Profile 目录：" + error);
             CopyFile(paths.p12, wrongPaths.p12);
             CopyFile(fixtureCer, wrongPaths.cer);
-            CopyFile(fixtureP7b, wrongPaths.p7b);
+            CopyFile(fixtureP7b, wrongProfilePaths.p7b);
             std::string wrongOutput = wrongPaths.directory + "/wrong.hap";
             std::string wrongError;
             bool wrongSigned = SignHap(tools, wrong, fixtureHap, wrongOutput, "10", false, commands, wrongError);
             Check(!wrongSigned, "密钥与证书不匹配时必须签名失败：" + wrongError);
         } else {
-            std::cerr << "SKIP: 未设置 BETTERHDC_TEST_P12/CER/P7B/HAP，跳过真实签名测试" << std::endl;
+            std::cerr << "SKIP: 未设置 BHDC_TEST_P12/CER/P7B/HAP，跳过真实签名测试" << std::endl;
         }
 
-        std::string fixtureCompressed = GetEnv("BETTERHDC_TEST_HAP_COMPRESSED");
+        std::string fixtureCompressed = GetEnv("BHDC_TEST_HAP_COMPRESSED");
         if (!fixtureCompressed.empty()) {
             HapInfo hapInfo;
             Check(ReadHapInfo(fixtureCompressed, hapInfo, error) && hapInfo.bundleName == "com.example.myapplication",
                   "解析压缩的 module.json：" + error);
         }
-        std::string fixtureProfile = GetEnv("BETTERHDC_TEST_P7B");
+        std::string fixtureProfile = GetEnv("BHDC_TEST_P7B");
         if (!fixtureProfile.empty()) {
             ProfileInfo profile;
             Check(ParseProfile(tools, fixtureProfile, profile, error), "解析 Profile：" + error);
@@ -205,7 +229,7 @@ int main()
     std::error_code removeCode;
     std::filesystem::remove_all(tempRoot, removeCode);
     if (failures == 0) {
-        std::cout << "betterhdc tools tests passed" << std::endl;
+        std::cout << "bhdc tools tests passed" << std::endl;
         return 0;
     }
     std::cerr << failures << " test(s) failed" << std::endl;

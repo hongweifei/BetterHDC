@@ -67,40 +67,68 @@ std::string Sanitize(const std::string &value)
     return out;
 }
 
-JsonValue MaterialToJson(const Material &material)
+JsonValue CertificateToJson(const Certificate &certificate)
 {
     JsonValue value = JsonValue::Object();
-    value["bundleName"] = JsonValue(material.bundleName);
-    value["udid"] = JsonValue(material.udid);
-    value["teamId"] = JsonValue(material.teamId);
-    value["certId"] = JsonValue(material.certId);
-    value["certName"] = JsonValue(material.certName);
-    value["keystoreAlias"] = JsonValue(material.keystoreAlias.empty() ? "debugKey" : material.keystoreAlias);
-    value["createdAt"] = JsonValue(material.createdAt);
-    value["notAfter"] = JsonValue(material.notAfter);
-    value["notAfterEpoch"] = JsonValue(static_cast<double>(material.notAfterEpoch));
+    value["teamId"] = JsonValue(certificate.teamId);
+    value["certId"] = JsonValue(certificate.certId);
+    value["certName"] = JsonValue(certificate.certName);
+    value["keystoreAlias"] = JsonValue(certificate.keystoreAlias.empty() ? "debugKey" : certificate.keystoreAlias);
+    value["createdAt"] = JsonValue(certificate.createdAt);
+    value["notAfter"] = JsonValue(certificate.notAfter);
+    value["notAfterEpoch"] = JsonValue(static_cast<double>(certificate.notAfterEpoch));
     return value;
 }
 
-Material MaterialFromJson(const JsonValue &value)
+Certificate CertificateFromJson(const JsonValue &value)
 {
-    Material material;
-    material.bundleName = value.GetString("bundleName");
-    material.udid = value.GetString("udid");
-    material.teamId = value.GetString("teamId");
-    material.certId = value.GetString("certId");
-    material.certName = value.GetString("certName");
-    material.keystoreAlias = value.GetString("keystoreAlias", "debugKey");
-    material.createdAt = value.GetString("createdAt");
-    material.notAfter = value.GetString("notAfter");
+    Certificate certificate;
+    certificate.teamId = value.GetString("teamId");
+    certificate.certId = value.GetString("certId");
+    certificate.certName = value.GetString("certName");
+    certificate.keystoreAlias = value.GetString("keystoreAlias", "debugKey");
+    certificate.createdAt = value.GetString("createdAt");
+    certificate.notAfter = value.GetString("notAfter");
     const JsonValue &epoch = value.Get("notAfterEpoch");
     if (epoch.GetType() == JsonValue::Type::Number) {
-        material.notAfterEpoch = static_cast<long long>(epoch.AsNumber());
+        certificate.notAfterEpoch = static_cast<long long>(epoch.AsNumber());
     }
-    if (material.notAfter.empty() && material.notAfterEpoch > 0) {
-        material.notAfter = EpochToIso8601(material.notAfterEpoch);
+    if (certificate.notAfter.empty() && certificate.notAfterEpoch > 0) {
+        certificate.notAfter = EpochToIso8601(certificate.notAfterEpoch);
     }
-    return material;
+    return certificate;
+}
+
+JsonValue ProfileToJson(const Profile &profile)
+{
+    JsonValue value = JsonValue::Object();
+    value["bundleName"] = JsonValue(profile.bundleName);
+    value["udid"] = JsonValue(profile.udid);
+    value["teamId"] = JsonValue(profile.teamId);
+    value["certName"] = JsonValue(profile.certName);
+    value["createdAt"] = JsonValue(profile.createdAt);
+    value["notAfter"] = JsonValue(profile.notAfter);
+    value["notAfterEpoch"] = JsonValue(static_cast<double>(profile.notAfterEpoch));
+    return value;
+}
+
+Profile ProfileFromJson(const JsonValue &value)
+{
+    Profile profile;
+    profile.bundleName = value.GetString("bundleName");
+    profile.udid = value.GetString("udid");
+    profile.teamId = value.GetString("teamId");
+    profile.certName = value.GetString("certName");
+    profile.createdAt = value.GetString("createdAt");
+    profile.notAfter = value.GetString("notAfter");
+    const JsonValue &epoch = value.Get("notAfterEpoch");
+    if (epoch.GetType() == JsonValue::Type::Number) {
+        profile.notAfterEpoch = static_cast<long long>(epoch.AsNumber());
+    }
+    if (profile.notAfter.empty() && profile.notAfterEpoch > 0) {
+        profile.notAfter = EpochToIso8601(profile.notAfterEpoch);
+    }
+    return profile;
 }
 
 }  // namespace
@@ -121,11 +149,11 @@ std::string HomeDirectory()
 StatePaths GetStatePaths()
 {
     StatePaths paths;
-    std::string root = GetEnv("BETTERHDC_HOME");
+    std::string root = GetEnv("BHDC_HOME");
     if (root.empty()) {
         root = HomeDirectory();
         if (!root.empty()) {
-            root += "/.betterhdc";
+            root += "/.bhdc";
         }
     }
     while (root.size() > 1 && (root.back() == '/' || root.back() == '\\')) {
@@ -135,27 +163,42 @@ StatePaths GetStatePaths()
     if (root.empty()) {
         return paths;
     }
-    paths.materialsDir = root + "/materials";
+    paths.certificatesDir = root + "/certificates";
+    paths.profilesDir = root + "/profiles";
     paths.outputDir = root + "/output";
     paths.credentialsFile = root + "/credentials.json";
-    paths.materialsFile = paths.materialsDir + "/materials.json";
+    paths.certificatesFile = root + "/certificates.json";
+    paths.profilesFile = root + "/profiles.json";
     return paths;
 }
 
-std::string MaterialDirectory(const std::string &bundleName, const std::string &udid)
+std::string CertificateDirectory(const std::string &teamId)
 {
     StatePaths paths = GetStatePaths();
-    std::string udidPart = udid.substr(0, udid.size() > 16 ? 16 : udid.size());
-    return paths.materialsDir + "/" + Sanitize(bundleName) + "_" + Sanitize(udidPart);
+    return paths.certificatesDir + "/" + Sanitize(teamId);
 }
 
-MaterialPaths GetMaterialPaths(const Material &material)
+CertificatePaths GetCertificatePaths(const Certificate &certificate)
 {
-    MaterialPaths paths;
-    paths.directory = MaterialDirectory(material.bundleName, material.udid);
+    CertificatePaths paths;
+    paths.directory = CertificateDirectory(certificate.teamId);
     paths.p12 = paths.directory + "/debug.p12";
     paths.csr = paths.directory + "/debug.csr";
     paths.cer = paths.directory + "/debug.cer";
+    return paths;
+}
+
+std::string ProfileDirectory(const std::string &bundleName, const std::string &udid)
+{
+    StatePaths paths = GetStatePaths();
+    std::string udidPart = udid.substr(0, udid.size() > 16 ? 16 : udid.size());
+    return paths.profilesDir + "/" + Sanitize(bundleName) + "_" + Sanitize(udidPart);
+}
+
+ProfilePaths GetProfilePaths(const Profile &profile)
+{
+    ProfilePaths paths;
+    paths.directory = ProfileDirectory(profile.bundleName, profile.udid);
     paths.p7b = paths.directory + "/debug.p7b";
     return paths;
 }
@@ -214,8 +257,8 @@ bool EnsureStateDirectories(std::string &error)
         error = "无法确定用户目录，请设置 HOME 或 USERPROFILE";
         return false;
     }
-    if (!CreatePrivateDirectory(paths.root, error) || !CreatePrivateDirectory(paths.materialsDir, error) ||
-        !CreatePrivateDirectory(paths.outputDir, error)) {
+    if (!CreatePrivateDirectory(paths.root, error) || !CreatePrivateDirectory(paths.certificatesDir, error) ||
+        !CreatePrivateDirectory(paths.profilesDir, error) || !CreatePrivateDirectory(paths.outputDir, error)) {
         return false;
     }
     return true;
@@ -285,7 +328,7 @@ bool LoadCredentialsText(std::string &json, std::string &error)
     bool ok = false;
     json = ReadFile(paths.credentialsFile, ok);
     if (!ok) {
-        error = "尚未登录，请先执行 betterhdc login";
+        error = "尚未登录，请先执行 bhdc login";
         return false;
     }
     return true;
@@ -308,7 +351,7 @@ bool DeleteCredentials(std::string &error)
     return true;
 }
 
-bool SaveMaterials(const std::vector<Material> &materials, std::string &error)
+bool SaveCertificates(const std::vector<Certificate> &certificates, std::string &error)
 {
     if (!EnsureStateDirectories(error)) {
         return false;
@@ -316,52 +359,110 @@ bool SaveMaterials(const std::vector<Material> &materials, std::string &error)
     JsonValue root = JsonValue::Object();
     root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
     JsonValue array = JsonValue::Array();
-    for (const auto &material : materials) {
-        array.MutableArray().push_back(MaterialToJson(material));
+    for (const auto &certificate : certificates) {
+        array.MutableArray().push_back(CertificateToJson(certificate));
     }
-    root["materials"] = array;
+    root["certificates"] = array;
     StatePaths paths = GetStatePaths();
-    return WritePrivateFileAtomic(paths.materialsFile, root.Dump(), error);
+    return WritePrivateFileAtomic(paths.certificatesFile, root.Dump(), error);
 }
 
-bool LoadMaterials(std::vector<Material> &materials, std::string &error)
+bool LoadCertificates(std::vector<Certificate> &certificates, std::string &error)
 {
-    materials.clear();
+    certificates.clear();
     StatePaths paths = GetStatePaths();
     std::error_code code;
-    if (paths.materialsFile.empty() || !std::filesystem::exists(paths.materialsFile, code)) {
+    if (paths.certificatesFile.empty() || !std::filesystem::exists(paths.certificatesFile, code)) {
         return true;
     }
     bool ok = false;
-    std::string text = ReadFile(paths.materialsFile, ok);
+    std::string text = ReadFile(paths.certificatesFile, ok);
     if (!ok) {
-        error = "无法读取材料清单";
+        error = "无法读取证书清单";
         return false;
     }
     JsonValue root;
     if (!JsonValue::Parse(text, root)) {
-        error = "材料清单格式错误，请删除后重新申请：" + paths.materialsFile;
+        error = "证书清单格式错误，请删除后重新申请：" + paths.certificatesFile;
         return false;
     }
-    const JsonValue &array = root.Get("materials");
+    const JsonValue &array = root.Get("certificates");
     if (!array.IsArray()) {
         return true;
     }
     for (const auto &item : array.AsArray()) {
-        Material material = MaterialFromJson(item);
-        if (!material.bundleName.empty() && !material.udid.empty()) {
-            materials.push_back(material);
+        Certificate certificate = CertificateFromJson(item);
+        if (!certificate.teamId.empty()) {
+            certificates.push_back(certificate);
         }
     }
     return true;
 }
 
-const Material *FindMaterial(const std::vector<Material> &materials, const std::string &bundleName,
-                             const std::string &udid)
+const Certificate *FindCertificate(const std::vector<Certificate> &certificates, const std::string &teamId)
 {
-    for (const auto &material : materials) {
-        if (material.bundleName == bundleName && material.udid == udid) {
-            return &material;
+    for (const auto &certificate : certificates) {
+        if (certificate.teamId == teamId) {
+            return &certificate;
+        }
+    }
+    return nullptr;
+}
+
+bool SaveProfiles(const std::vector<Profile> &profiles, std::string &error)
+{
+    if (!EnsureStateDirectories(error)) {
+        return false;
+    }
+    JsonValue root = JsonValue::Object();
+    root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
+    JsonValue array = JsonValue::Array();
+    for (const auto &profile : profiles) {
+        array.MutableArray().push_back(ProfileToJson(profile));
+    }
+    root["profiles"] = array;
+    StatePaths paths = GetStatePaths();
+    return WritePrivateFileAtomic(paths.profilesFile, root.Dump(), error);
+}
+
+bool LoadProfiles(std::vector<Profile> &profiles, std::string &error)
+{
+    profiles.clear();
+    StatePaths paths = GetStatePaths();
+    std::error_code code;
+    if (paths.profilesFile.empty() || !std::filesystem::exists(paths.profilesFile, code)) {
+        return true;
+    }
+    bool ok = false;
+    std::string text = ReadFile(paths.profilesFile, ok);
+    if (!ok) {
+        error = "无法读取 Profile 清单";
+        return false;
+    }
+    JsonValue root;
+    if (!JsonValue::Parse(text, root)) {
+        error = "Profile 清单格式错误，请删除后重新申请：" + paths.profilesFile;
+        return false;
+    }
+    const JsonValue &array = root.Get("profiles");
+    if (!array.IsArray()) {
+        return true;
+    }
+    for (const auto &item : array.AsArray()) {
+        Profile profile = ProfileFromJson(item);
+        if (!profile.bundleName.empty() && !profile.udid.empty()) {
+            profiles.push_back(profile);
+        }
+    }
+    return true;
+}
+
+const Profile *FindProfile(const std::vector<Profile> &profiles, const std::string &bundleName,
+                           const std::string &udid)
+{
+    for (const auto &profile : profiles) {
+        if (profile.bundleName == bundleName && profile.udid == udid) {
+            return &profile;
         }
     }
     return nullptr;

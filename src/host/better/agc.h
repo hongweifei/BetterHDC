@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_AGC_H
-#define BETTERHDC_AGC_H
+#ifndef BHDC_AGC_H
+#define BHDC_AGC_H
 
 #include "auth.h"
 
@@ -18,6 +18,7 @@ struct DeviceInfo {
     std::string id;
     std::string name;
     std::string udid;
+    long long createTime = 0;
 };
 
 struct CertInfo {
@@ -35,9 +36,15 @@ struct ProfileInfoAgc {
     std::string fileUrl;
 };
 
+// 设备标识统一成大写后比对。
+std::string NormalizeUdid(const std::string &udid);
 bool GetTeams(const Credentials &credentials, std::vector<TeamInfo> &teams, std::string &error);
 bool ListCerts(const Credentials &credentials, const std::string &teamId, std::vector<CertInfo> &certs,
                std::string &error);
+bool DeleteCert(const Credentials &credentials, const std::string &teamId, const std::string &certId,
+                std::string &error);
+bool ListDevices(const Credentials &credentials, const std::string &teamId, std::vector<DeviceInfo> &devices,
+                 std::string &error);
 bool EnsureDevice(const Credentials &credentials, const std::string &teamId, const std::string &udid,
                   const std::string &deviceName, DeviceInfo &device, std::string &error);
 bool ApplyCert(const Credentials &credentials, const std::string &teamId, const std::string &csrPem,
@@ -52,4 +59,4 @@ bool DownloadFile(const std::string &url, const std::string &destination, std::s
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_AGC_H
+#endif  // BHDC_AGC_H

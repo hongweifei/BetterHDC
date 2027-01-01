@@ -30,7 +30,7 @@ namespace Better {
 namespace {
 
 constexpr const char *SuccessPage = "https://devecostudio.huawei.com/console/DevEcoIDE/loginSuccess";
-constexpr const char *HttpMarker = "\n__BETTERHDC_HTTP__";
+constexpr const char *HttpMarker = "\n__BHDC_HTTP__";
 
 #ifdef _WIN32
 using SocketType = SOCKET;
@@ -142,7 +142,7 @@ std::string HeaderInput(const std::map<std::string, std::string> &headers, std::
 std::string StatusError(int httpCode)
 {
     if (httpCode == 401 || httpCode == 403) {
-        return "登录状态已失效，请重新执行 betterhdc login";
+        return "登录状态已失效，请重新执行 bhdc login";
     }
     if (httpCode == 429) {
         return "请求过于频繁，请稍后再试";
@@ -467,6 +467,17 @@ HttpResult HttpPostJson(const std::string &url, const std::map<std::string, std:
     auto allHeaders = headers;
     allHeaders["Content-Type"] = "application/json";
     std::vector<std::string> arguments = {"curl", "-sS", "-L", "--max-time", "60",
+                                          "--write-out", std::string(HttpMarker) + "%{http_code}",
+                                          "--data-binary", body, url};
+    return RunCurl(arguments, allHeaders);
+}
+
+HttpResult HttpDeleteJson(const std::string &url, const std::map<std::string, std::string> &headers,
+                          const std::string &body)
+{
+    auto allHeaders = headers;
+    allHeaders["Content-Type"] = "application/json";
+    std::vector<std::string> arguments = {"curl", "-sS", "-L", "--max-time", "60", "-X", "DELETE",
                                           "--write-out", std::string(HttpMarker) + "%{http_code}",
                                           "--data-binary", body, url};
     return RunCurl(arguments, allHeaders);

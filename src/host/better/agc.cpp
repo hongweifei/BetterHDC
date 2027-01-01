@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <functional>
+#include <iostream>
 #include <map>
 #include <sstream>
 
@@ -15,6 +18,31 @@ namespace Better {
 namespace {
 
 constexpr const char *AgcBase = "https://connect-api.cloud.huawei.com";
+
+// 设置 BHDC_DEBUG_AGC 时输出 AGC 原始响应，用于排查接口字段变化。
+void DebugResponse(const char *name, const HttpResult &response)
+{
+    if (std::getenv("BHDC_DEBUG_AGC") != nullptr) {
+        std::cerr << "[AGC " << name << "] " << response.body << std::endl;
+    }
+}
+
+// AGC 的访问令牌会过期。遇到 401 或 403 时用登录态刷新一次，刷新成功就重发请求。
+using AgcRequest = std::function<HttpResult(const Credentials &)>;
+
+HttpResult AgcSend(const Credentials &credentials, const AgcRequest &request)
+{
+    HttpResult response = request(credentials);
+    if (response.httpCode != 401 && response.httpCode != 403) {
+        return response;
+    }
+    Credentials refreshed = credentials;
+    std::string error;
+    if (!RefreshAccessToken(refreshed, error) || !StoreCredentials(refreshed, error)) {
+        return response;
+    }
+    return request(refreshed);
+}
 
 std::map<std::string, std::string> AgcHeaders(const Credentials &credentials, const std::string &teamId)
 {
@@ -121,6 +149,21 @@ std::string AgcErrorReason(const std::string &code)
     if (code == "205389872") {
         return "调试证书数量已达上限，每个账号最多申请 3 个调试证书，请在 AGC 删除不再使用的调试证书后重试";
     }
+    if (code == "205389904") {
+        return "账号未开通 HarmonyOS 服务或未完成实名认证，请先在 AppGallery Connect 完成实名认证";
+    }
+    if (code == "205389859") {
+        return "设备数量已达上限，每个账号最多登记 100 台设备，请删除不再使用的设备";
+    }
+    if (code == "205389857") {
+        return "设备名称重复，请更换设备名称后重试";
+    }
+    if (code == "205389938") {
+        return "Profile 数量已达上限，每个应用最多 100 个 Profile";
+    }
+    if (code == "205389830") {
+        return "Profile 名称重复，请重试";
+    }
     return "";
 }
 
@@ -167,14 +210,6 @@ bool ParseApi(const HttpResult &response, JsonValue &root, std::string &error)
     return true;
 }
 
-std::string NormalizeUdid(const std::string &udid)
-{
-    std::string result = udid;
-    std::transform(result.begin(), result.end(), result.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
-    return result;
-}
-
 bool FindDevice(const JsonValue &root, const std::string &udid, DeviceInfo &device)
 {
     const JsonValue *list = FindValue(root, "list");
@@ -197,11 +232,22 @@ bool FindDevice(const JsonValue &root, const std::string &udid, DeviceInfo &devi
 
 }  // namespace
 
+std::string NormalizeUdid(const std::string &udid)
+{
+    std::string result = udid;
+    std::transform(result.begin(), result.end(), result.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    return result;
+}
+
 bool GetTeams(const Credentials &credentials, std::vector<TeamInfo> &teams, std::string &error)
 {
     teams.clear();
-    HttpResult response = HttpGet(std::string(AgcBase) + "/api/ups/user-permission-service/v1/user-team-list",
-                                  AgcHeaders(credentials, ""));
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpGet(std::string(AgcBase) + "/api/ups/user-permission-service/v1/user-team-list",
+                       AgcHeaders(current, ""));
+    });
+    DebugResponse("user-team-list", response);
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;
@@ -239,8 +285,11 @@ bool ListCerts(const Credentials &credentials, const std::string &teamId, std::v
                std::string &error)
 {
     certs.clear();
-    HttpResult response = HttpPostJson(
-        std::string(AgcBase) + "/api/cps/harmony-cert-manage/v1/cert/list", AgcHeaders(credentials, teamId), "{}");
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpPostJson(std::string(AgcBase) + "/api/cps/harmony-cert-manage/v1/cert/list",
+                            AgcHeaders(current, teamId), "{}");
+    });
+    DebugResponse("cert/list", response);
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;
@@ -278,9 +327,10 @@ bool ApplyCert(const Credentials &credentials, const std::string &teamId, const 
         {"csr", csrPem},
         {"certName", certName},
     };
-    HttpResult response = HttpPostForm(
-        std::string(AgcBase) + "/api/cps/harmony-cert-manage/v1/cert/add",
-        AgcHeaders(credentials, teamId), fields);
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpPostForm(std::string(AgcBase) + "/api/cps/harmony-cert-manage/v1/cert/add",
+                            AgcHeaders(current, teamId), fields);
+    });
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;
@@ -311,49 +361,70 @@ bool ApplyCert(const Credentials &credentials, const std::string &teamId, const 
     return false;
 }
 
+bool DeleteCert(const Credentials &credentials, const std::string &teamId, const std::string &certId,
+                std::string &error)
+{
+    JsonValue body = JsonValue::Object();
+    JsonValue ids = JsonValue::Array();
+    ids.MutableArray().push_back(JsonValue(certId));
+    body["certIds"] = ids;
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpDeleteJson(std::string(AgcBase) + "/api/cps/harmony-cert-manage/v1/cert/delete",
+                              AgcHeaders(current, teamId), body.Dump());
+    });
+    JsonValue root;
+    return ParseApi(response, root, error);
+}
+
+bool ListDevices(const Credentials &credentials, const std::string &teamId, std::vector<DeviceInfo> &devices,
+                 std::string &error)
+{
+    devices.clear();
+    for (int page = 1; page <= 20; ++page) {
+        std::string url = std::string(AgcBase) + "/api/cps/device-manage/v1/device/list?start=" +
+                          std::to_string(page) + "&pageSize=100&encodeFlag=0";
+        HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+            return HttpGet(url, AgcHeaders(current, teamId));
+        });
+        DebugResponse("device/list", response);
+        JsonValue root;
+        if (!ParseApi(response, root, error)) {
+            return false;
+        }
+        const JsonValue *list = FindValue(root, "list");
+        if (list == nullptr || !list->IsArray()) {
+            break;
+        }
+        for (const auto &item : list->AsArray()) {
+            if (!item.IsObject()) {
+                continue;
+            }
+            DeviceInfo itemInfo;
+            itemInfo.id = FirstString(item, {"id", "deviceId"});
+            itemInfo.name = FirstString(item, {"deviceName", "name"});
+            itemInfo.udid = NormalizeUdid(FirstString(item, {"udid", "deviceUdid"}));
+            itemInfo.createTime = LongValue(item, "createTime");
+            if (!itemInfo.id.empty()) {
+                devices.push_back(itemInfo);
+            }
+        }
+        const JsonValue *total = FindValue(root, "totalCount");
+        long long totalCount = total != nullptr ? static_cast<long long>(total->AsNumber()) : 0;
+        if (totalCount > 0 && static_cast<long long>(devices.size()) >= totalCount) {
+            break;
+        }
+        if (list->AsArray().size() < 100) {
+            break;
+        }
+    }
+    return true;
+}
+
 bool EnsureDevice(const Credentials &credentials, const std::string &teamId, const std::string &udid,
                   const std::string &deviceName, DeviceInfo &device, std::string &error)
 {
-    auto listDevices = [&](std::vector<DeviceInfo> &devices) -> bool {
-        devices.clear();
-        for (int page = 1; page <= 20; ++page) {
-            std::string url = std::string(AgcBase) + "/api/cps/device-manage/v1/device/list?start=" +
-                              std::to_string(page) + "&pageSize=100&encodeFlag=0";
-            HttpResult response = HttpGet(url, AgcHeaders(credentials, teamId));
-            JsonValue root;
-            if (!ParseApi(response, root, error)) {
-                return false;
-            }
-            const JsonValue *list = FindValue(root, "list");
-            if (list == nullptr || !list->IsArray()) {
-                break;
-            }
-            for (const auto &item : list->AsArray()) {
-                if (!item.IsObject()) {
-                    continue;
-                }
-                DeviceInfo itemInfo;
-                itemInfo.id = FirstString(item, {"id", "deviceId"});
-                itemInfo.name = FirstString(item, {"deviceName", "name"});
-                itemInfo.udid = NormalizeUdid(FirstString(item, {"udid", "deviceUdid"}));
-                if (!itemInfo.id.empty()) {
-                    devices.push_back(itemInfo);
-                }
-            }
-            const JsonValue *total = FindValue(root, "totalCount");
-            long long totalCount = total != nullptr ? static_cast<long long>(total->AsNumber()) : 0;
-            if (totalCount > 0 && static_cast<long long>(devices.size()) >= totalCount) {
-                break;
-            }
-            if (list->AsArray().size() < 100) {
-                break;
-            }
-        }
-        return true;
-    };
-
     std::vector<DeviceInfo> devices;
-    if (!listDevices(devices)) {
+    if (!ListDevices(credentials, teamId, devices, error)) {
         return false;
     }
     for (const auto &item : devices) {
@@ -364,16 +435,18 @@ bool EnsureDevice(const Credentials &credentials, const std::string &teamId, con
     }
 
     JsonValue body = JsonValue::Object();
-    body["deviceName"] = JsonValue(deviceName.empty() ? ("betterhdc-" + NormalizeUdid(udid).substr(0, 8)) : deviceName);
+    body["deviceName"] = JsonValue(deviceName.empty() ? ("bhdc-" + NormalizeUdid(udid).substr(0, 8)) : deviceName);
     body["udid"] = JsonValue(NormalizeUdid(udid));
     body["deviceType"] = JsonValue(4.0);
-    HttpResult response = HttpPostJson(std::string(AgcBase) + "/api/cps/device-manage/v1/device/add",
-                                       AgcHeaders(credentials, teamId), body.Dump());
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpPostJson(std::string(AgcBase) + "/api/cps/device-manage/v1/device/add",
+                            AgcHeaders(current, teamId), body.Dump());
+    });
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;
     }
-    if (!listDevices(devices)) {
+    if (!ListDevices(credentials, teamId, devices, error)) {
         return false;
     }
     for (const auto &item : devices) {
@@ -400,9 +473,10 @@ bool ApplyProfile(const Credentials &credentials, const std::string &teamId, con
     certs.MutableArray().push_back(JsonValue(certId));
     body["certList"] = certs;
     body["packageName"] = JsonValue(bundleName);
-    HttpResult response = HttpPostJson(
-        std::string(AgcBase) + "/api/cps/provision-manage/v1/ide/test/provision/add",
-        AgcHeaders(credentials, teamId), body.Dump());
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpPostJson(std::string(AgcBase) + "/api/cps/provision-manage/v1/ide/test/provision/add",
+                            AgcHeaders(current, teamId), body.Dump());
+    });
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;
@@ -435,9 +509,10 @@ bool ApplyProfile(const Credentials &credentials, const std::string &teamId, con
 bool DownloadObject(const Credentials &credentials, const std::string &teamId, const std::string &source,
                     const std::string &destination, std::string &error)
 {
-    HttpResult response = HttpPostForm(
-        std::string(AgcBase) + "/api/amis/app-manage/v1/objects/url/reapply",
-        AgcHeaders(credentials, teamId), {{"sourceUrls", source}});
+    HttpResult response = AgcSend(credentials, [&](const Credentials &current) {
+        return HttpPostForm(std::string(AgcBase) + "/api/amis/app-manage/v1/objects/url/reapply",
+                            AgcHeaders(current, teamId), {{"sourceUrls", source}});
+    });
     JsonValue root;
     if (!ParseApi(response, root, error)) {
         return false;

@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_STORE_H
-#define BETTERHDC_STORE_H
+#ifndef BHDC_STORE_H
+#define BHDC_STORE_H
 
 #include <string>
 #include <vector>
@@ -9,41 +9,69 @@ namespace Better {
 
 struct StatePaths {
     std::string root;
-    std::string materialsDir;
+    std::string certificatesDir;
+    std::string profilesDir;
     std::string outputDir;
     std::string credentialsFile;
-    std::string materialsFile;
+    std::string certificatesFile;
+    std::string profilesFile;
 };
 
-struct Material {
-    std::string bundleName;
-    std::string udid;
+// 调试证书是开发者身份凭证，同一个团队下的多个应用共用一张证书。
+struct Certificate {
     std::string teamId;
     std::string certId;
     std::string certName;
-    std::string keystoreAlias;
+    std::string keystoreAlias = "debugKey";
     std::string keystorePassword;
     std::string keyPassword;
     std::string createdAt;
     std::string notAfter;
     long long notAfterEpoch = 0;
-    bool operator==(const Material &other) const
+    bool operator==(const Certificate &other) const
+    {
+        return teamId == other.teamId;
+    }
+};
+
+struct CertificatePaths {
+    std::string directory;
+    std::string p12;
+    std::string csr;
+    std::string cer;
+};
+
+// Profile 与包名、设备绑定。
+struct Profile {
+    std::string bundleName;
+    std::string udid;
+    std::string teamId;
+    std::string certName;
+    std::string createdAt;
+    std::string notAfter;
+    long long notAfterEpoch = 0;
+    bool operator==(const Profile &other) const
     {
         return bundleName == other.bundleName && udid == other.udid;
     }
 };
 
-struct MaterialPaths {
+struct ProfilePaths {
     std::string directory;
-    std::string p12;
-    std::string csr;
-    std::string cer;
     std::string p7b;
 };
 
+// 签名所需的证书与 Profile 组合
+struct SigningMaterial {
+    Certificate certificate;
+    Profile profile;
+};
+
 StatePaths GetStatePaths();
-MaterialPaths GetMaterialPaths(const Material &material);
-std::string MaterialDirectory(const std::string &bundleName, const std::string &udid);
+std::string CertificateDirectory(const std::string &teamId);
+CertificatePaths GetCertificatePaths(const Certificate &certificate);
+std::string ProfileDirectory(const std::string &bundleName, const std::string &udid);
+ProfilePaths GetProfilePaths(const Profile &profile);
 bool EnsureStateDirectories(std::string &error);
 bool CreatePrivateDirectory(const std::string &path, std::string &error);
 bool WritePrivateFileAtomic(const std::string &path, const std::string &content, std::string &error);
@@ -51,10 +79,13 @@ bool RestrictFilePermissions(const std::string &path, bool directory, std::strin
 bool SaveCredentialsText(const std::string &json, std::string &error);
 bool LoadCredentialsText(std::string &json, std::string &error);
 bool DeleteCredentials(std::string &error);
-bool SaveMaterials(const std::vector<Material> &materials, std::string &error);
-bool LoadMaterials(std::vector<Material> &materials, std::string &error);
-const Material *FindMaterial(const std::vector<Material> &materials, const std::string &bundleName,
-                             const std::string &udid);
+bool SaveCertificates(const std::vector<Certificate> &certificates, std::string &error);
+bool LoadCertificates(std::vector<Certificate> &certificates, std::string &error);
+const Certificate *FindCertificate(const std::vector<Certificate> &certificates, const std::string &teamId);
+bool SaveProfiles(const std::vector<Profile> &profiles, std::string &error);
+bool LoadProfiles(std::vector<Profile> &profiles, std::string &error);
+const Profile *FindProfile(const std::vector<Profile> &profiles, const std::string &bundleName,
+                           const std::string &udid);
 std::string NowIso8601();
 std::string EpochToIso8601(long long epoch);
 std::string HomeDirectory();
@@ -62,4 +93,4 @@ std::string HomeDirectory();
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_STORE_H
+#endif  // BHDC_STORE_H

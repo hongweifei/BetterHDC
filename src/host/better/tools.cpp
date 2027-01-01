@@ -56,6 +56,22 @@ std::string ReadAll(const std::string &path, bool &ok)
     return buffer.str();
 }
 
+// 版本号字段可能是数字，也可能是数字字符串。
+long long ValueOf(const JsonValue &value)
+{
+    if (value.GetType() == JsonValue::Type::Number) {
+        return static_cast<long long>(value.AsNumber());
+    }
+    if (value.IsString()) {
+        try {
+            return std::stoll(value.AsString());
+        } catch (...) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
 uint32_t ReadU32(const std::string &data, size_t offset)
 {
     return static_cast<uint32_t>(static_cast<unsigned char>(data[offset])) |
@@ -185,7 +201,7 @@ std::string UniqueTempPath(const std::string &suffix)
         directory = std::filesystem::current_path(code);
     }
     auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    return (directory / ("betterhdc-" + std::to_string(stamp) + suffix)).string();
+    return (directory / ("bhdc-" + std::to_string(stamp) + suffix)).string();
 }
 
 }  // namespace
@@ -224,7 +240,7 @@ ToolPaths DiscoverTools()
         return std::filesystem::is_regular_file(path, code);
     };
 
-    tools.java = std::getenv("BETTERHDC_JAVA") ? std::getenv("BETTERHDC_JAVA") : "";
+    tools.java = std::getenv("BHDC_JAVA") ? std::getenv("BHDC_JAVA") : "";
     if (tools.java.empty() && std::getenv("JAVA_HOME")) {
         std::string home = std::getenv("JAVA_HOME");
 #ifdef _WIN32
@@ -245,20 +261,20 @@ ToolPaths DiscoverTools()
         return tools;
     }
 
-    std::string explicitTool = std::getenv("BETTERHDC_HAP_SIGN_TOOL") ? std::getenv("BETTERHDC_HAP_SIGN_TOOL") : "";
+    std::string explicitTool = std::getenv("BHDC_HAP_SIGN_TOOL") ? std::getenv("BHDC_HAP_SIGN_TOOL") : "";
     if (!explicitTool.empty()) {
         if (isFile(explicitTool)) {
             tools.hapSignTool = explicitTool;
             tools.ok = true;
             return tools;
         }
-        tools.error = "BETTERHDC_HAP_SIGN_TOOL 指向的文件不存在";
+        tools.error = "BHDC_HAP_SIGN_TOOL 指向的文件不存在";
         return tools;
     }
 
     std::vector<std::string> roots;
     for (const char *name : {"DEVECO_SDK_HOME", "OHOS_SDK_HOME", "HOS_SDK_HOME", "HARMONY_SDK_HOME",
-                             "BETTERHDC_SDK_HOME"}) {
+                             "BHDC_SDK_HOME"}) {
         if (std::getenv(name)) {
             roots.push_back(std::getenv(name));
         }
@@ -294,7 +310,7 @@ ToolPaths DiscoverTools()
         }
     }
     tools.error = "未找到 hap-sign-tool.jar。请安装 HarmonyOS SDK 或 DevEco Studio，并设置 DEVECO_SDK_HOME；"
-                  "也可以设置 BETTERHDC_HAP_SIGN_TOOL 指向 hap-sign-tool.jar";
+                  "也可以设置 BHDC_HAP_SIGN_TOOL 指向 hap-sign-tool.jar";
     return tools;
 }
 
@@ -333,9 +349,9 @@ bool GenerateKeyAndCsr(const ToolPaths &tools, const std::string &p12Path, const
     return true;
 }
 
-bool SignHap(const ToolPaths &tools, const Material &material, const std::string &input, const std::string &output,
-             const std::string &compatibleVersion, bool dryRun, std::vector<std::string> &commands,
-             std::string &error)
+bool SignHap(const ToolPaths &tools, const SigningMaterial &material, const std::string &input,
+             const std::string &output, const std::string &compatibleVersion, bool dryRun,
+             std::vector<std::string> &commands, std::string &error)
 {
     if (!tools.ok) {
         error = tools.error;
@@ -346,31 +362,34 @@ bool SignHap(const ToolPaths &tools, const Material &material, const std::string
         error = "找不到要签名的 HAP：" + input;
         return false;
     }
-    MaterialPaths paths = GetMaterialPaths(material);
-    if (!dryRun && (!std::filesystem::is_regular_file(paths.p12, code) ||
-                    !std::filesystem::is_regular_file(paths.cer, code) ||
-                    !std::filesystem::is_regular_file(paths.p7b, code))) {
-        error = "签名材料不完整，请执行 betterhdc cert apply --bundle " + material.bundleName;
+    CertificatePaths certificatePaths = GetCertificatePaths(material.certificate);
+    ProfilePaths profilePaths = GetProfilePaths(material.profile);
+    if (!dryRun && (!std::filesystem::is_regular_file(certificatePaths.p12, code) ||
+                    !std::filesystem::is_regular_file(certificatePaths.cer, code) ||
+                    !std::filesystem::is_regular_file(profilePaths.p7b, code))) {
+        error = "签名材料不完整，请执行 bhdc cert apply --bundle " + material.profile.bundleName;
         return false;
     }
     if (std::filesystem::exists(output, code) && std::filesystem::equivalent(input, output, code)) {
         error = "签名输出不能覆盖原始 HAP";
         return false;
     }
+    const Certificate &certificate = material.certificate;
     std::vector<std::string> command = {
         tools.java, "-jar", tools.hapSignTool, "sign-app", "-mode", "localSign",
-        "-keyAlias", material.keystoreAlias.empty() ? "debugKey" : material.keystoreAlias,
+        "-keyAlias", certificate.keystoreAlias.empty() ? "debugKey" : certificate.keystoreAlias,
     };
-    if (!material.keystorePassword.empty()) {
+    if (!certificate.keystorePassword.empty()) {
         command.push_back("-keystorePwd");
-        command.push_back(material.keystorePassword);
+        command.push_back(certificate.keystorePassword);
     }
-    if (!material.keyPassword.empty()) {
+    if (!certificate.keyPassword.empty()) {
         command.push_back("-keyPwd");
-        command.push_back(material.keyPassword);
+        command.push_back(certificate.keyPassword);
     }
-    command.insert(command.end(), {"-appCertFile", paths.cer, "-profileFile", paths.p7b, "-profileSigned", "1",
-                                   "-keystoreFile", paths.p12, "-inFile", input, "-outFile", output,
+    command.insert(command.end(), {"-appCertFile", certificatePaths.cer, "-profileFile", profilePaths.p7b,
+                                   "-profileSigned", "1",
+                                   "-keystoreFile", certificatePaths.p12, "-inFile", input, "-outFile", output,
                                    "-signAlg", "SHA256withECDSA", "-compatibleVersion",
                                    compatibleVersion.empty() ? "10" : compatibleVersion, "-signCode", "1"});
     if (dryRun) {
@@ -501,10 +520,19 @@ bool ReadHapInfo(const std::string &hapPath, HapInfo &info, std::string &error)
     const JsonValue *app = FindObject(root, "app");
     if (app != nullptr) {
         info.bundleName = app->GetString("bundleName");
+        info.versionName = app->GetString("versionName");
+        info.versionCode = ValueOf(app->Get("versionCode"));
+        info.minApiVersion = ValueOf(app->Get("minAPIVersion"));
+        info.targetApiVersion = ValueOf(app->Get("targetAPIVersion"));
     }
     if (info.bundleName.empty()) {
         error = "HAP 中缺少 bundleName";
         return false;
+    }
+    const JsonValue *module = FindObject(root, "module");
+    if (module != nullptr) {
+        info.moduleName = module->GetString("name");
+        info.moduleType = module->GetString("type");
     }
     return true;
 }

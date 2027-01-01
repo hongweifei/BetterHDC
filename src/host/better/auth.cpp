@@ -91,7 +91,7 @@ bool ExchangeTemporaryToken(const std::string &tempToken, const std::string &sit
         }
     }
     if (dots != 2 || jwt.size() < 40 || jwt.front() == '{') {
-        error = "换取登录令牌失败，请重新执行 betterhdc login";
+        error = "换取登录令牌失败，请重新执行 bhdc login";
         return false;
     }
     return true;
@@ -105,12 +105,12 @@ bool ExchangeJwtToken(const std::string &jwt, const std::string &site, Credentia
     HttpResult response = HttpGet(std::string(AuthBase) + "/authrouter/auth/api/jwToken/check?refresh=false",
                                   headers);
     if (!response.ok) {
-        error = "获取账号信息失败，请重新执行 betterhdc login";
+        error = "获取账号信息失败，请重新执行 bhdc login";
         return false;
     }
     JsonValue root;
     if (!JsonValue::Parse(response.body, root)) {
-        error = "账号信息响应格式异常，请重新执行 betterhdc login";
+        error = "账号信息响应格式异常，请重新执行 bhdc login";
         return false;
     }
     const JsonValue *user = &root;
@@ -124,6 +124,8 @@ bool ExchangeJwtToken(const std::string &jwt, const std::string &site, Credentia
     if (credentials.uid.empty()) {
         credentials.uid = user->GetString("uid");
     }
+    credentials.realNameKnown = user->Has("realName");
+    credentials.realName = user->Get("realName").AsBool();
     credentials.jwtToken = jwt;
     credentials.site = site.empty() ? "CN" : site;
     if (credentials.accessToken.empty() || credentials.uid.empty()) {
@@ -136,7 +138,7 @@ bool ExchangeJwtToken(const std::string &jwt, const std::string &site, Credentia
 bool RefreshAccessToken(Credentials &credentials, std::string &error)
 {
     if (credentials.jwtToken.empty()) {
-        error = "登录状态已失效，请重新执行 betterhdc login";
+        error = "登录状态已失效，请重新执行 bhdc login";
         return false;
     }
     auto headers = AuthHeaders();
@@ -144,12 +146,12 @@ bool RefreshAccessToken(Credentials &credentials, std::string &error)
     HttpResult response = HttpGet(std::string(AuthBase) + "/authrouter/auth/api/jwToken/check?refresh=true",
                                   headers);
     if (!response.ok) {
-        error = "登录状态已失效，请重新执行 betterhdc login";
+        error = "登录状态已失效，请重新执行 bhdc login";
         return false;
     }
     JsonValue root;
     if (!JsonValue::Parse(response.body, root)) {
-        error = "登录状态刷新失败，请重新执行 betterhdc login";
+        error = "登录状态刷新失败，请重新执行 bhdc login";
         return false;
     }
     const JsonValue *user = &root;
@@ -160,12 +162,14 @@ bool RefreshAccessToken(Credentials &credentials, std::string &error)
     std::string token = user->GetString("accessToken");
     std::string uid = user->GetString("userId");
     if (token.empty() || uid.empty()) {
-        error = "登录状态已失效，请重新执行 betterhdc login";
+        error = "登录状态已失效，请重新执行 bhdc login";
         return false;
     }
     credentials.accessToken = token;
     credentials.uid = uid;
     credentials.refreshToken = user->GetString("refreshToken");
+    credentials.realNameKnown = user->Has("realName");
+    credentials.realName = user->Get("realName").AsBool();
     return StoreCredentials(credentials, error);
 }
 
@@ -177,7 +181,7 @@ bool LoadStoredCredentials(Credentials &credentials, std::string &error)
     }
     JsonValue root;
     if (!JsonValue::Parse(text, root)) {
-        error = "本地凭据格式错误，请重新执行 betterhdc login";
+        error = "本地凭据格式错误，请重新执行 bhdc login";
         return false;
     }
     credentials.accessToken = root.GetString("accessToken");
@@ -186,8 +190,11 @@ bool LoadStoredCredentials(Credentials &credentials, std::string &error)
     credentials.uid = root.GetString("uid");
     credentials.site = root.GetString("site", "CN");
     credentials.teamId = root.GetString("teamId");
+    credentials.createdAt = root.GetString("createdAt");
+    credentials.realNameKnown = root.Has("realName");
+    credentials.realName = root.Get("realName").AsBool();
     if (credentials.accessToken.empty() || credentials.uid.empty()) {
-        error = "本地凭据不完整，请重新执行 betterhdc login";
+        error = "本地凭据不完整，请重新执行 bhdc login";
         return false;
     }
     return true;
@@ -203,6 +210,7 @@ bool StoreCredentials(const Credentials &credentials, std::string &error)
     root["uid"] = JsonValue(credentials.uid);
     root["site"] = JsonValue(credentials.site.empty() ? "CN" : credentials.site);
     root["teamId"] = JsonValue(credentials.teamId);
+    root["realName"] = JsonValue(credentials.realName);
     root["createdAt"] = JsonValue(NowIso8601());
     return SaveCredentialsText(root.Dump(), error);
 }

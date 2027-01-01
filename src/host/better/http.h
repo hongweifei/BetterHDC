@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_HTTP_H
-#define BETTERHDC_HTTP_H
+#ifndef BHDC_HTTP_H
+#define BHDC_HTTP_H
 
 #include <map>
 #include <string>
@@ -44,6 +44,8 @@ HttpResult HttpPostForm(const std::string &url, const std::map<std::string, std:
                         const std::map<std::string, std::string> &fields);
 HttpResult HttpPostJson(const std::string &url, const std::map<std::string, std::string> &headers,
                         const std::string &body);
+HttpResult HttpDeleteJson(const std::string &url, const std::map<std::string, std::string> &headers,
+                          const std::string &body);
 HttpResult HttpDownload(const std::string &url, const std::string &destination);
 bool OpenBrowser(const std::string &url);
 std::string UrlEncode(const std::string &value);
@@ -51,4 +53,4 @@ std::string UrlEncode(const std::string &value);
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_HTTP_H
+#endif  // BHDC_HTTP_H

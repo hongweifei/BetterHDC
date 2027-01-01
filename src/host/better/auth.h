@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_AUTH_H
-#define BETTERHDC_AUTH_H
+#ifndef BHDC_AUTH_H
+#define BHDC_AUTH_H
 
 #include <string>
 
@@ -13,6 +13,10 @@ struct Credentials {
     std::string uid;
     std::string site;
     std::string teamId;
+    std::string createdAt;
+    // realNameKnown 为真表示账号信息里带有实名状态，false 时 realName 不可信。
+    bool realName = false;
+    bool realNameKnown = false;
 };
 
 bool HasCredentials();
@@ -29,4 +33,4 @@ bool RefreshAccessToken(Credentials &credentials, std::string &error);
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_AUTH_H
+#endif  // BHDC_AUTH_H
