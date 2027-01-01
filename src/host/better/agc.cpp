@@ -19,6 +19,12 @@ namespace {
 
 constexpr const char *AgcBase = "https://connect-api.cloud.huawei.com";
 
+// AGC 的时间字段有的是毫秒时间戳，统一换算成秒。
+long long AgcEpoch(long long value)
+{
+    return value > 100000000000LL ? value / 1000 : value;
+}
+
 // 设置 BHDC_DEBUG_AGC 时输出 AGC 原始响应，用于排查接口字段变化。
 void DebugResponse(const char *name, const HttpResult &response)
 {
@@ -39,9 +45,21 @@ HttpResult AgcSend(const Credentials &credentials, const AgcRequest &request)
     Credentials refreshed = credentials;
     std::string error;
     if (!RefreshAccessToken(refreshed, error) || !StoreCredentials(refreshed, error)) {
+        // 令牌仍然有效，失败原因在刷新这一环，不能笼统说成登录失效。
+        response.error = "刷新访问令牌失败：" + error;
         return response;
     }
-    return request(refreshed);
+    HttpResult retried = request(refreshed);
+    if (retried.httpCode == 401 || retried.httpCode == 403) {
+        // 账号接口返回的仍是同一个令牌，说明它没被轮换，自动刷新无法恢复。
+        if (refreshed.accessToken == credentials.accessToken) {
+            retried.error = "AppGallery Connect 拒绝了访问令牌，华为账号接口返回的仍是同一个令牌，"
+                            "自动刷新无法恢复，请执行 bhdc login 重新授权";
+        } else {
+            retried.error = "AppGallery Connect 拒绝了刷新后的访问令牌，请执行 bhdc login 重新授权";
+        }
+    }
+    return retried;
 }
 
 std::map<std::string, std::string> AgcHeaders(const Credentials &credentials, const std::string &teamId)
@@ -310,8 +328,8 @@ bool ListCerts(const Credentials &credentials, const std::string &teamId, std::v
         cert.name = FirstString(item, {"certName", "name"});
         cert.objectId = FirstString(item, {"certObjectId", "objectId"});
         cert.certType = FirstString(item, {"certType", "type"});
-        cert.createTime = LongValue(item, "createTime");
-        cert.expireTime = LongValue(item, "expireTime");
+        cert.createTime = AgcEpoch(LongValue(item, "createTime"));
+        cert.expireTime = AgcEpoch(LongValue(item, "expireTime"));
         if (!cert.id.empty()) {
             certs.push_back(cert);
         }
@@ -341,8 +359,8 @@ bool ApplyCert(const Credentials &credentials, const std::string &teamId, const 
         cert.name = FirstString(*certificate, {"certName", "name"});
         cert.objectId = FirstString(*certificate, {"certObjectId", "objectId"});
         cert.certType = FirstString(*certificate, {"certType", "type"});
-        cert.createTime = LongValue(*certificate, "createTime");
-        cert.expireTime = LongValue(*certificate, "expireTime");
+        cert.createTime = AgcEpoch(LongValue(*certificate, "createTime"));
+        cert.expireTime = AgcEpoch(LongValue(*certificate, "expireTime"));
         if (!cert.id.empty()) {
             return true;
         }

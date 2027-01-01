@@ -23,6 +23,12 @@ namespace Better {
 
 namespace {
 
+// 历史材料里的到期时间可能是毫秒时间戳，统一换算成秒。
+long long AgcEpoch(long long value)
+{
+    return value > 100000000000LL ? value / 1000 : value;
+}
+
 constexpr int SchemaVersion = 1;
 
 std::string GetEnv(const char *name)
@@ -91,7 +97,7 @@ Certificate CertificateFromJson(const JsonValue &value)
     certificate.notAfter = value.GetString("notAfter");
     const JsonValue &epoch = value.Get("notAfterEpoch");
     if (epoch.GetType() == JsonValue::Type::Number) {
-        certificate.notAfterEpoch = static_cast<long long>(epoch.AsNumber());
+        certificate.notAfterEpoch = AgcEpoch(static_cast<long long>(epoch.AsNumber()));
     }
     if (certificate.notAfter.empty() && certificate.notAfterEpoch > 0) {
         certificate.notAfter = EpochToIso8601(certificate.notAfterEpoch);
@@ -123,7 +129,7 @@ Profile ProfileFromJson(const JsonValue &value)
     profile.notAfter = value.GetString("notAfter");
     const JsonValue &epoch = value.Get("notAfterEpoch");
     if (epoch.GetType() == JsonValue::Type::Number) {
-        profile.notAfterEpoch = static_cast<long long>(epoch.AsNumber());
+        profile.notAfterEpoch = AgcEpoch(static_cast<long long>(epoch.AsNumber()));
     }
     if (profile.notAfter.empty() && profile.notAfterEpoch > 0) {
         profile.notAfter = EpochToIso8601(profile.notAfterEpoch);
