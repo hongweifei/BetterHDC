@@ -116,6 +116,34 @@ long long LongValue(const JsonValue &object, const std::string &key)
     return 0;
 }
 
+std::string AgcErrorReason(const std::string &code)
+{
+    if (code == "205389872") {
+        return "调试证书数量已达上限，每个账号最多申请 3 个调试证书，请在 AGC 删除不再使用的调试证书后重试";
+    }
+    return "";
+}
+
+std::string AgcErrorText(const std::string &code, const JsonValue &root, const JsonValue &ret)
+{
+    std::string text = "AGC 返回错误码 " + code;
+    std::string reason = AgcErrorReason(code);
+    if (!reason.empty()) {
+        text += "，" + reason;
+    }
+    std::string message;
+    if (ret.IsObject()) {
+        message = FirstString(ret, {"msg", "message", "errMsg", "errorMsg"});
+    }
+    if (message.empty()) {
+        message = FirstString(root, {"msg", "message", "errMsg", "errorMsg"});
+    }
+    if (!message.empty()) {
+        text += "，服务器提示：" + message;
+    }
+    return text;
+}
+
 bool ParseApi(const HttpResult &response, JsonValue &root, std::string &error)
 {
     if (!response.ok) {
@@ -129,11 +157,11 @@ bool ParseApi(const HttpResult &response, JsonValue &root, std::string &error)
     const JsonValue &ret = root.Get("ret");
     const JsonValue &code = ret.IsObject() ? ret.Get("code") : root.Get("code");
     if (code.GetType() == JsonValue::Type::Number && static_cast<long long>(code.AsNumber()) != 0) {
-        error = "AGC 返回错误码 " + NumberToString(code.AsNumber());
+        error = AgcErrorText(NumberToString(code.AsNumber()), root, ret);
         return false;
     }
     if (code.IsString() && !code.AsString().empty() && code.AsString() != "0") {
-        error = "AGC 返回错误码 " + code.AsString();
+        error = AgcErrorText(code.AsString(), root, ret);
         return false;
     }
     return true;

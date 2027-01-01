@@ -548,7 +548,7 @@ bool ApplyMaterial(const Options &options, const std::string &self, const std::s
     CertInfo cert;
     std::string certName = "betterhdc-" + bundleName + "-" + RandomHex(4);
     if (!ApplyCert(credentials, teamId, csr, certName, cert, error)) {
-        output.Failure(error, "请在 AGC 调试证书页面检查配额");
+        output.Failure(error, "请检查网络、账号的调试证书权限与 AGC 配额后重试");
         exitCode = 1;
         return false;
     }
