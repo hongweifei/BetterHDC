@@ -36,7 +36,7 @@ Thumbs.db
 *.keystore
 
 # 本地缓存与日志
-.betterhdc/
+.bhdc/
 *.log
 *.tgz
 

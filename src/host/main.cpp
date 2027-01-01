@@ -690,7 +690,7 @@ int main(int argc, const char *argv[])
 
         if (const char *unknownCommand = FindUnknownCommand(argc, argv)) {
             fprintf(stderr, "[失败] 未知命令：%s\n", unknownCommand);
-            fprintf(stderr, "[下一步] 使用 betterhdc --help 查看已有命令\n");
+            fprintf(stderr, "[下一步] 使用 bhdc --help 查看已有命令\n");
             return 2;
         }
         CheckSpawnSubParam(commands);

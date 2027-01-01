@@ -18,7 +18,7 @@
       "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64.cmake",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "BETTERHDC_DEPS_PREFIX": "${sourceDir}/third_party/deps/windows"
+        "BHDC_DEPS_PREFIX": "${sourceDir}/third_party/deps/windows"
       }
     },
     {

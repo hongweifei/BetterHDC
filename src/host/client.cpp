@@ -1281,8 +1281,8 @@ int HdcClient::ReadChannel(HChannel hChannel, uint8_t *buf, const int bytesIO)
         s.compare(0, MESSAGE_FAIL.size(), MESSAGE_FAIL) == 0) {
         RuntimeConfig::Instance().commandExitCode = 1;
         if (s.find(UNKNOWN_COMMAND_ECHO) != string::npos) {
-            fprintf(stderr, "[失败] 服务端不认识该命令：用法见 betterhdc --help；"
-                            "若本机 hdc 服务由其他工具启动，先执行 betterhdc kill 再重试\n");
+            fprintf(stderr, "[失败] 服务端不认识该命令：用法见 bhdc --help；"
+                            "若本机 hdc 服务由其他工具启动，先执行 bhdc kill 再重试\n");
         }
     }
     s = ListTargetsAll(s);

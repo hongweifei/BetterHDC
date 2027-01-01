@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_JSON_H
-#define BETTERHDC_JSON_H
+#ifndef BHDC_JSON_H
+#define BHDC_JSON_H
 
 #include <map>
 #include <string>
@@ -54,4 +54,4 @@ private:
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_JSON_H
+#endif  // BHDC_JSON_H

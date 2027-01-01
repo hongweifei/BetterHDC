@@ -12,7 +12,7 @@ case "$PLATFORM" in
     linux)
         cmake --preset linux
         cmake --build --preset linux
-        echo "built: $ROOT/build/linux/betterhdc"
+        echo "built: $ROOT/build/linux/bhdc"
         ;;
     windows)
         if [ -n "${MINGW_PREFIX:-}" ] && [ -f "$MINGW_PREFIX/lib/libuv.a" ]; then
@@ -23,9 +23,9 @@ case "$PLATFORM" in
             fi
             deps_prefix="$ROOT/third_party/deps/windows"
         fi
-        cmake --preset windows-mingw -DBETTERHDC_DEPS_PREFIX="$deps_prefix"
+        cmake --preset windows-mingw -DBHDC_DEPS_PREFIX="$deps_prefix"
         cmake --build --preset windows-mingw
-        echo "built: $ROOT/build/windows/betterhdc.exe"
+        echo "built: $ROOT/build/windows/bhdc.exe"
         ;;
     macos)
         if ! pkg-config --exists libuv openssl libusb-1.0 liblz4; then
@@ -34,7 +34,7 @@ case "$PLATFORM" in
         fi
         cmake --preset macos
         cmake --build --preset macos
-        echo "built: $ROOT/build/macos/betterhdc"
+        echo "built: $ROOT/build/macos/bhdc"
         ;;
     *)
         echo "usage: $0 linux|windows|macos" >&2

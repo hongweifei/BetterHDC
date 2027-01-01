@@ -1,5 +1,5 @@
-#ifndef BETTERHDC_RUNNER_H
-#define BETTERHDC_RUNNER_H
+#ifndef BHDC_RUNNER_H
+#define BHDC_RUNNER_H
 
 #include <string>
 #include <vector>
@@ -21,4 +21,4 @@ ProcessResult RunProcess(const std::vector<std::string> &arguments, int timeoutS
 }  // namespace Better
 }  // namespace Hdc
 
-#endif  // BETTERHDC_RUNNER_H
+#endif  // BHDC_RUNNER_H
