@@ -190,7 +190,7 @@ tar xzf bhdc-0.1.0-linux-x86_64.tar.gz
 ./bhdc-0.1.0-linux-x86_64/bhdc --version
 ```
 
-Windows 包解压后得到 `bhdc.exe`，macOS 包内附带所需的动态库，放在可执行文件同级的 `lib/` 下。Windows 的产物只依赖系统 DLL，可以独立运行；macOS 的依赖改为相对路径，也随包附带；Linux 的产物在较老的受支持发行版（Ubuntu 22.04，glibc 2.35）上构建，运行时需要系统提供 `libuv`、`openssl`、`libusb`、`liblz4`、`zlib` 与 `libstdc++`，这些库在主流发行版里都有。
+三个平台的产物都自带依赖，解压后可以直接运行。Windows 包解压后得到 `bhdc.exe`，只依赖系统 DLL；Linux 与 macOS 包内附带所需的动态库，放在可执行文件同级的 `lib/` 下，可执行文件按相对路径查找。Linux 产物在 Ubuntu 22.04（glibc 2.35）上构建，只要求目标机器的 glibc 不低于 2.35。
 
 校验下载文件：
 
@@ -200,7 +200,7 @@ sha256sum -c sha256sums.txt
 
 签名与安装仍需要 JDK 17 或更高版本，以及 HarmonyOS SDK 中的 `hap-sign-tool.jar`；只查询设备、看体检结果时不需要。
 
-Linux 上如果系统缺少上述运行库，可以用发行版包管理器安装，例如在 Debian 或 Ubuntu 上执行 `sudo apt-get install libuv1 libssl3 libusb-1.0-0 liblz4-1 zlib1g`。
+Linux 上如果目标机器的 glibc 低于 2.35，用发行版包管理器安装依赖后自行构建，见下一节。
 
 ## 非 ASCII 路径与中文
 
@@ -283,7 +283,7 @@ CMake 是唯一构建入口，Windows 的交叉编译用 `cmake/toolchains/mingw
 
 ### 持续集成与预编译包
 
-`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC）与 macOS（Apple Clang）上分别构建并运行测试，每个组合都产出压缩包。推送到 `master` 与标签时触发；推送标签时自动发布 Release，预编译包在仓库的 [Releases](https://github.com/hongweifei/BetterHDC/releases) 页面下载，不需要自己构建。
+`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC）与 macOS（Apple Clang）上分别构建并运行测试。`v` 开头的标签发布预编译包，发布前校验标签与 `CMakeLists.txt` 的版本号一致，发布说明按提交前缀分组生成；其余标签只构建不发布。产物在 Releases 页面下载，不需要自己构建。
 
 上游的 `BUILD.gn` 构建保持原样，供 OpenHarmony 整机集成使用。
 

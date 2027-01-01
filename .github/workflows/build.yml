@@ -31,23 +31,38 @@ jobs:
         run: |
           apt-get update
           apt-get install -y build-essential clang cmake pkg-config git \
-            libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev python3 curl
+            libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev python3 curl file
       - name: Build
         run: bash scripts/build.sh linux ${{ matrix.toolchain }}
       - name: Test
         run: ctest --test-dir build/${{ matrix.directory }} --output-on-failure
       - name: Version
         run: build/${{ matrix.directory }}/bhdc --version
+      - name: Bundle dependencies
+        if: matrix.toolchain == 'default'
+        run: bash scripts/bundle-linux-deps.sh build/${{ matrix.directory }}/bhdc
+      - name: Version after bundling
+        if: matrix.toolchain == 'default'
+        run: build/${{ matrix.directory }}/bhdc --version
       - name: Package
+        if: matrix.toolchain == 'default'
         run: |
           version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
           arch="$(uname -m)"
           name="bhdc-${version}-linux-${arch}"
           mkdir -p "dist/$name"
           cp "build/${{ matrix.directory }}/bhdc" "dist/$name/"
+          cp -R "build/${{ matrix.directory }}/lib" "dist/$name/"
           tar czf "dist/$name.tar.gz" -C dist "$name"
           rm -rf "dist/$name"
+      - name: Verify package
+        if: matrix.toolchain == 'default'
+        run: |
+          mkdir -p /tmp/pkgcheck
+          tar xzf dist/*.tar.gz -C /tmp/pkgcheck
+          /tmp/pkgcheck/bhdc-*/bhdc --version
       - uses: actions/upload-artifact@v4
+        if: matrix.toolchain == 'default'
         with:
           name: linux-${{ matrix.directory }}
           path: dist/*.tar.gz
@@ -121,6 +136,8 @@ jobs:
         run: build/macos/bhdc --version
       - name: Bundle dependencies
         run: bash scripts/bundle-macos-deps.sh build/macos/bhdc
+      - name: Version after bundling
+        run: build/macos/bhdc --version
       - name: Package
         run: |
           version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"

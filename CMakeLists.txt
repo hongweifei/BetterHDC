@@ -250,6 +250,10 @@ else()
     else()
         target_compile_definitions(bhdc PRIVATE HOST_LINUX)
         target_link_libraries(bhdc PRIVATE rt)
+        # 发布产物把依赖的共享库放在可执行文件旁的 lib/，用相对路径查找，换机器也能直接运行。
+        # 用 RPATH 而不是 RUNPATH：被打包的库还要在自己的依赖里找到同一目录下的库。
+        set_target_properties(bhdc PROPERTIES BUILD_RPATH "$ORIGIN/lib" INSTALL_RPATH "$ORIGIN/lib")
+        target_link_options(bhdc PRIVATE "-Wl,--disable-new-dtags")
     endif()
     # 发布产物要求自包含：Linux 全静态链接，避免依赖目标机器的 libuv、OpenSSL 与 glibc。
     if(BHDC_STATIC AND NOT APPLE)
