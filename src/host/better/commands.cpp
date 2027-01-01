@@ -416,15 +416,17 @@ bool SelectTeam(const Credentials &credentials, const Options &options, std::str
         teamId = teams.front().id;
         return true;
     }
-    std::string ids;
+    std::string list;
     for (const auto &team : teams) {
-        if (!ids.empty()) {
-            ids += "、";
+        if (!list.empty()) {
+            list += "、";
         }
-        ids += team.id;
+        list += team.id;
+        if (!team.name.empty()) {
+            list += "（" + team.name + "）";
+        }
     }
-    error = "账号下有多个团队，请用 --team <团队ID> 指定目标团队";
-    teamId = ids;
+    error = "账号下有多个团队，请用 --team <团队ID> 指定目标团队，可选团队：" + list;
     return false;
 }
 
@@ -498,7 +500,7 @@ bool ApplyMaterial(const Options &options, const std::string &self, const std::s
     }
     std::string teamId;
     if (!SelectTeam(credentials, options, teamId, error)) {
-        output.Failure(error, "请用 --team <团队ID> 指定团队后重试");
+        output.Failure(error);
         exitCode = 1;
         return false;
     }
