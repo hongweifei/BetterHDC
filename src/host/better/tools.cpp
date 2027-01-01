@@ -243,6 +243,9 @@ ToolPaths DiscoverTools()
     tools.java = std::getenv("BHDC_JAVA") ? std::getenv("BHDC_JAVA") : "";
     if (tools.java.empty() && std::getenv("JAVA_HOME")) {
         std::string home = std::getenv("JAVA_HOME");
+        while (!home.empty() && (home.back() == '/' || home.back() == '\\')) {
+            home.pop_back();
+        }
 #ifdef _WIN32
         tools.java = home + "/bin/java.exe";
         if (!isFile(tools.java)) {

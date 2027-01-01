@@ -539,6 +539,12 @@ bool EnsureCertificate(const Options &options, const ToolPaths &tools, const Cre
     draft.keystoreAlias = "debugKey";
     CertificatePaths paths = GetCertificatePaths(draft);
     std::vector<std::string> commands;
+    // 密钥库与证书请求写入材料目录，目录必须先建好。
+    if (!options.dryRun && !CreatePrivateDirectory(paths.directory, error)) {
+        output.Failure(error);
+        exitCode = 1;
+        return false;
+    }
     if (!GenerateKeyAndCsr(tools, paths.p12, paths.csr, "debugKey",
                            "C=CN,O=BetterHDC,OU=BetterHDC,CN=BetterHDC Debug", options.dryRun, commands, error)) {
         output.Failure(error);
@@ -1112,19 +1118,24 @@ bool CertList(const Options &options, Output &output, int &exitCode)
     JsonValue teamArray = JsonValue::Array();
     Credentials credentials;
     std::vector<TeamInfo> teams;
+    bool accountFailed = false;
     if (!options.dryRun) {
         std::string accountError;
         if (!LoadStoredCredentials(credentials, accountError)) {
             output.Text("账号证书：" + accountError);
+            accountFailed = true;
         } else if (credentials.site != "CN") {
             output.Text("账号证书：当前版本只支持中国区账号");
+            accountFailed = true;
         } else if (!GetTeams(credentials, teams, accountError)) {
             output.Text("账号证书：" + accountError);
+            accountFailed = true;
         }
         for (const auto &team : teams) {
             std::vector<CertInfo> accountCerts;
             if (!ListCerts(credentials, team.id, accountCerts, accountError)) {
                 output.Text("账号证书（团队 " + team.id + "）：" + accountError);
+                accountFailed = true;
                 continue;
             }
             int used = static_cast<int>(accountCerts.size());
@@ -1165,7 +1176,7 @@ bool CertList(const Options &options, Output &output, int &exitCode)
     }
     JsonValue root = JsonValue::Object();
     root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
-    root["ok"] = JsonValue(true);
+    root["ok"] = JsonValue(!accountFailed);
     if (options.dryRun) {
         root["dryRun"] = JsonValue(true);
     }
@@ -1173,7 +1184,7 @@ bool CertList(const Options &options, Output &output, int &exitCode)
     root["profiles"] = profileArray;
     root["teams"] = teamArray;
     output.Success(root);
-    exitCode = 0;
+    exitCode = accountFailed ? 1 : 0;
     return true;
 }
 
@@ -1536,11 +1547,11 @@ bool DeviceList(const Options &options, const std::string &self, Output &output,
     }
     JsonValue root = JsonValue::Object();
     root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
-    root["ok"] = JsonValue(true);
+    root["ok"] = JsonValue(accountReady);
     root["targets"] = targetArray;
     root["teams"] = teamArray;
     output.Success(root);
-    exitCode = 0;
+    exitCode = accountReady ? 0 : 1;
     return true;
 }
 
@@ -1680,21 +1691,42 @@ bool Doctor(const Options &options, const std::string &self, Output &output, int
     } else if (!GetTeams(credentials, teams, error)) {
         add("调试证书名额", "warn", error, "确认网络可以访问 AppGallery Connect 后重试");
     } else {
-        int used = 0;
+        // 名额按团队计算，逐团队判断，某个团队用满不代表其他团队也用满。
+        int bestRemaining = -1;
+        std::string bestTeam;
+        std::string fullTeams;
         for (const auto &team : teams) {
             std::vector<CertInfo> certs;
-            if (ListCerts(credentials, team.id, certs, error)) {
-                used += static_cast<int>(certs.size());
+            if (!ListCerts(credentials, team.id, certs, error)) {
+                continue;
+            }
+            int used = static_cast<int>(certs.size());
+            int remaining = std::max(0, DebugCertificateLimit - used);
+            if (remaining <= 0) {
+                if (!fullTeams.empty()) {
+                    fullTeams += "、";
+                }
+                fullTeams += team.name.empty() ? team.id : team.name;
+            }
+            if (remaining > bestRemaining) {
+                bestRemaining = remaining;
+                bestTeam = team.name.empty() ? team.id : team.name;
             }
         }
-        int remaining = std::max(0, DebugCertificateLimit - used);
-        if (remaining <= 0) {
+        if (bestRemaining < 0) {
+            add("调试证书名额", "warn", "无法读取账号上的调试证书", "bhdc cert list 查看后由 AGC 确认");
+        } else if (bestRemaining <= 0) {
             add("调试证书名额", "fail",
-                "名额已用满：已用 " + std::to_string(used) + " 张，上限 " + std::to_string(DebugCertificateLimit) + " 张",
+                "所有团队的名额都已用满：每个团队上限 " + std::to_string(DebugCertificateLimit) + " 张",
                 "bhdc cert list 查看后在 AGC 删除不再使用的调试证书，或用 bhdc cert delete <证书ID> 删除");
+        } else if (!fullTeams.empty()) {
+            add("调试证书名额", "warn",
+                "团队 " + fullTeams + " 名额已用满；团队 " + bestTeam + " 还有 " + std::to_string(bestRemaining) +
+                    " 个名额",
+                "申请证书时用 --team 指定还有名额的团队");
         } else {
             add("调试证书名额", "pass",
-                "已用 " + std::to_string(used) + " 张，剩余 " + std::to_string(remaining) + " 张", "");
+                "团队 " + bestTeam + " 还有 " + std::to_string(bestRemaining) + " 个名额", "");
         }
     }
 
