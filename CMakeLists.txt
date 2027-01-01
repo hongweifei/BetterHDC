@@ -54,6 +54,8 @@ set(BHDC_HOST_SOURCES
 set(BHDC_COMMON_SOURCES
     src/common/async_cmd.cpp
     src/common/auth.cpp
+    src/common/extra_auth.cpp
+    src/common/extra_auth_host.cpp
     src/common/base.cpp
     src/common/channel.cpp
     src/common/circle_buffer.cpp
