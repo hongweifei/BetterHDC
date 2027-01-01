@@ -203,7 +203,7 @@ bash scripts/build.sh macos
 
 Windows 的 Clang 与 Zig 都不在支持范围：两者都用 libc++，而上游代码在 `src/common/base.cpp` 的 `Fopen` 里使用 `std::wstring_convert`，libc++ 已经移除该部件，编译直接失败。CLANG64 仓库的 libusb 虽可安装，编译仍然过不去，因此不从包管理器另找替代方案，也不把它写进支持矩阵。
 
-C 运行时一致性：Windows 只用 UCRT64 一个子系统，依赖全部来自该子系统，不存在跨子系统混链。UCRT 的 `stdio.h` 自带 `fscanf_s` 等 `*_s` 系列的静态内联实现，与 `third_party/bounds_checking_function` 里的同名实现重复定义；配置阶段会探测当前 C 运行时是否已声明 `fscanf_s`，已声明时不再编译上游 securec 里对应的十七个文件，由 C 运行时提供实现。
+C 运行时一致性：Windows 只用 UCRT64 一个子系统，依赖全部来自该子系统，不存在跨子系统混链。UCRT 的 `stdio.h` 自带 `fscanf_s` 等 `*_s` 系列的静态内联实现，与 `third_party/bounds_checking_function` 里的同名实现重复定义；配置阶段会探测当前 C 运行时是否已声明 `fscanf_s`，已声明时不再编译上游 securec 里对应的十八个文件，由 C 运行时提供实现。UCRT 唯一缺的是 `snprintf_s`，由 `src/host/better/crt_compat.cpp` 补上，它直接用 C 运行时的 `vsnprintf` 实现同样的截断行为。
 
 ### 产物路径
 

@@ -33,6 +33,7 @@ set(BHDC_HOST_SOURCES
     src/host/better/agc.cpp
     src/host/better/auth.cpp
     src/host/better/commands.cpp
+    src/host/better/crt_compat.cpp
     src/host/better/http.cpp
     src/host/better/json.cpp
     src/host/better/runner.cpp
