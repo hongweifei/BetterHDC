@@ -190,7 +190,7 @@ tar xzf bhdc-0.1.0-linux-x86_64.tar.gz
 ./bhdc-0.1.0-linux-x86_64/bhdc --version
 ```
 
-Windows 包解压后得到 `bhdc.exe`，macOS 包内附带所需的动态库，放在可执行文件同级的 `lib/` 下。Windows 的产物只依赖系统 DLL，可以独立运行；macOS 的依赖改为相对路径，也随包附带；Linux 的产物在最早的受支持发行版（Ubuntu 20.04，glibc 2.31）上构建，运行时需要系统提供 `libuv`、`openssl`、`libusb`、`liblz4`、`zlib` 与 `libstdc++`，这些库在主流发行版里都有。
+Windows 包解压后得到 `bhdc.exe`，macOS 包内附带所需的动态库，放在可执行文件同级的 `lib/` 下。Windows 的产物只依赖系统 DLL，可以独立运行；macOS 的依赖改为相对路径，也随包附带；Linux 的产物在较老的受支持发行版（Ubuntu 22.04，glibc 2.35）上构建，运行时需要系统提供 `libuv`、`openssl`、`libusb`、`liblz4`、`zlib` 与 `libstdc++`，这些库在主流发行版里都有。
 
 校验下载文件：
 

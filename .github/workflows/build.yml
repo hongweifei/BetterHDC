@@ -12,9 +12,9 @@ on:
 jobs:
   linux:
     name: Linux / ${{ matrix.toolchain }}
-    # 在受支持的较老发行版容器里构建，产物对 glibc 的要求更低。
+    # 在较老发行版容器里构建，产物对 glibc 的要求更低。
     runs-on: ubuntu-latest
-    container: ubuntu:20.04
+    container: ubuntu:22.04
     strategy:
       fail-fast: false
       matrix:
