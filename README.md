@@ -12,42 +12,46 @@ BetterHDC 是 OpenHarmony `developtools_hdc` 的源码 fork。它保留官方设
 
 | 命令 | 作用 |
 | --- | --- |
-| `betterhdc targets [--json]` | 列出已连接设备，输出连接键、类型、状态与授权状态 |
-| `betterhdc login [--yes]` | 打开浏览器登录华为账号，通过本地回环地址接收授权结果 |
-| `betterhdc logout` | 删除本地凭据，并说明远端会话的处理方式 |
-| `betterhdc device udid [--target <设备>]` | 读取设备 UDID，多设备时必须指定目标 |
-| `betterhdc cert apply --bundle <包名>` | 申请并保存调试证书与 Profile |
-| `betterhdc cert list` | 列出本机材料、有效期、绑定设备与过期状态 |
-| `betterhdc sign <hap> [--out <路径>]` | 使用本机材料签名并立即验签 |
-| `betterhdc install --auto-sign <hap>` | 检查材料、签名、验签并安装 |
+| `bhdc targets [--json]` | 列出已连接设备，输出连接键、类型、状态与授权状态 |
+| `bhdc login [--yes]` | 打开浏览器登录华为账号，通过本地回环地址接收授权结果 |
+| `bhdc logout` | 删除本地凭据，并说明远端会话的处理方式 |
+| `bhdc device udid [--target <设备>]` | 读取设备 UDID，多设备时必须指定目标 |
+| `bhdc device list [--target <设备>]` | 同时列出本机连接设备与账号下已登记设备 |
+| `bhdc device register [--target <设备>]` | 把当前设备登记到账号，已登记的设备不重复占用名额 |
+| `bhdc cert apply --bundle <包名>` | 复用本机调试证书，只为新包名申请 Profile |
+| `bhdc cert list [--team <团队ID>]` | 列出本机证书与 Profile，以及账号上的调试证书与名额 |
+| `bhdc cert delete <证书ID>` | 删除账号上的一张调试证书，删除前要求确认 |
+| `bhdc sign <hap> [--out <路径>]` | 使用本机材料签名并立即验签 |
+| `bhdc install --auto-sign <hap> [hap ...]` | 检查材料、按主包在前的顺序签名、验签并安装 |
+| `bhdc doctor [<hap>]` | 逐项体检凭据、实名、名额、设备、工具链、材料与安装包 |
 
 `login`、`logout`、`device`、`cert`、`sign` 与 `install --auto-sign` 支持 `--json` 与 `--dry-run`。`--dry-run` 输出将要执行的命令，不写入状态文件，不访问登录与 AGC 接口，不安装应用。
 
 ### 登录
 
 ```bash
-betterhdc login
-betterhdc login --yes
-betterhdc logout
+bhdc login
+bhdc login --yes
+bhdc logout
 ```
 
 `login` 复刻 DevEco Studio 自动签名的登录流程，使用未公开接口，账号存在被风控的可能。首次登录前会显示风险提示；脚本使用时追加 `--yes` 明确接受该风险。
 
 授权结果通过 `127.0.0.1` 的本地端口接收。浏览器完成登录后，页面会跳转到华为的登录成功页面。BetterHDC 不读取用户输入的密码，也不在进程参数、日志或错误信息中输出访问令牌。
 
-凭据保存在用户目录下的 `~/.betterhdc/credentials.json`，文件权限收敛为当前用户可读写。`logout` 删除该文件；DevEco 登录会话没有公开的远端注销接口，浏览器中的华为账号会话需要由用户在华为账号侧退出。
+凭据保存在用户目录下的 `~/.bhdc/credentials.json`，文件权限收敛为当前用户可读写。`logout` 删除该文件；DevEco 登录会话没有公开的远端注销接口，浏览器中的华为账号会话需要由用户在华为账号侧退出。
 
 ### 设备与证书
 
 ```bash
-betterhdc device udid
-betterhdc device udid --target <设备连接键>
-betterhdc cert apply --bundle com.example.app
-betterhdc cert apply --bundle com.example.app --force
-betterhdc cert list
+bhdc device udid
+bhdc device udid --target <设备连接键>
+bhdc cert apply --bundle com.example.app
+bhdc cert apply --bundle com.example.app --force
+bhdc cert list
 ```
 
-设备存在多个时，`device udid`、`cert apply`、`sign` 与 `install --auto-sign` 都要求使用 `--target` 指定设备，不会自动选择第一台设备。设备连接键从 `betterhdc targets --json` 的 `connectKey` 获取。
+设备存在多个时，`device udid`、`cert apply`、`sign` 与 `install --auto-sign` 都要求使用 `--target` 指定设备，不会自动选择第一台设备。设备连接键从 `bhdc targets --json` 的 `connectKey` 获取。
 
 `cert apply` 依次完成以下工作：
 
@@ -58,28 +62,69 @@ betterhdc cert list
 5. 申请绑定包名、证书与设备的调试 Profile 并下载 Profile 文件。
 6. 校验 Profile，记录颁发时间与有效期。
 
-材料保存在 `~/.betterhdc/materials/<包名>_<设备UDID前缀>/`。`cert list` 读取 Profile 的实际有效期，材料过期或将在 30 天内过期时输出续期命令：
+调试证书是开发者身份凭证，与包名无关：本地已有可用证书时直接复用，只为新包名申请 Profile。只有本地没有可用证书时才会生成密钥并申请新证书。证书过期时命令会提示重新申请，并说明这会占用一个新的证书名额。
 
-```bash
-betterhdc cert apply --bundle com.example.app
+账号规则：
+
+- 每个账号最多 3 张调试证书，每个应用最多 100 个 Profile，每个账号最多登记 100 台设备。
+- 调试证书有效期取决于实名认证状态：已实名账号 1 年，未实名账号 14 天。
+- 证书过期、丢失或被删除之后才需要重新申请，重新申请会占用新的名额。
+
+材料保存在两处：
+
+```text
+~/.bhdc/certificates/<团队ID>/     debug.p12、debug.csr、debug.cer
+~/.bhdc/profiles/<包名>_<设备UDID前缀>/debug.p7b
 ```
 
+`cert list` 同时列出本机证书与 Profile，以及账号上每个团队的调试证书名额、已用数量、剩余数量与每张证书的颁发与到期时间，并标记哪张证书已被本机引用。`cert delete <证书ID>` 删除账号上的一张证书，删除前要求显式确认，并同步清理本机对应的证书材料与需要重新申请的 Profile。接口只提供删除证书，没有删除 Profile 的公开入口，Profile 需要重新申请覆盖。
+
 账号下有多个团队时使用 `--team <团队ID>` 指定。当前版本只支持中国区华为账号。
+
+### 设备与名额
+
+```bash
+bhdc device list
+bhdc device register
+bhdc device list --target <设备连接键>
+```
+
+`device list` 同时显示本机连接设备与账号下已登记设备，标记每台本机设备是否已登记到某个团队，并给出账号的设备名额、已登记数量与登记时间。`device register` 把当前设备登记到账号；设备已经登记过时直接说明并跳过，不重复占用名额。
 
 ### 签名与自动安装
 
 ```bash
-betterhdc sign app.hap
-betterhdc sign app.hap --out build/app-signed.hap
-betterhdc install --auto-sign app.hap
-betterhdc install --auto-sign app.hap --target <设备连接键>
+bhdc sign app.hap
+bhdc sign app.hap --out build/app-signed.hap
+bhdc install --auto-sign app.hap
+bhdc install --auto-sign app.hap --target <设备连接键>
 ```
 
-`sign` 使用 `betterhdc cert apply` 保存的材料生成签名，调用 HarmonyOS SDK 中的 `hap-sign-tool.jar`，随后执行 `verify-app` 验签。签名产物默认写入 `~/.betterhdc/output/`，不覆盖原始 HAP。
+`sign` 使用 `bhdc cert apply` 保存的材料生成签名，调用 HarmonyOS SDK 中的 `hap-sign-tool.jar`，随后执行 `verify-app` 验签。签名产物默认写入 `~/.bhdc/output/`，不覆盖原始 HAP。
 
 `install --auto-sign` 读取 HAP 的包名，检查当前设备的材料。材料缺失或过期时先申请材料，再签名、验签，最后调用官方 `install -r` 安装。安装失败时读取 bundle manager 的输出并转换为中文处理建议，进程以非零退出码结束。
 
-签名工具优先从 `DEVECO_SDK_HOME`、`OHOS_SDK_HOME` 等环境变量指向的 SDK 中查找 `hap-sign-tool.jar`。也可以设置 `BETTERHDC_HAP_SIGN_TOOL` 指向该文件。找不到工具时会输出获取方式，不会静默失败。
+同一个应用同时有主包与共享包时，可以一次传入多个安装包，命令按主包在前、共享包在后的顺序依次签名与安装：
+
+```bash
+bhdc install --auto-sign entry-default.hap entry_shared.hap
+```
+
+顺序不能反过来：共享包的权限依赖主包声明，先装共享包会出现权限缺失。模块类型从 `module.json` 的 `module.type` 读取，`entry` 为主包，`hsp` 与 `shared` 为共享包；同一类内部保持命令行给出的顺序。某个包安装失败时命令立即停止，不再安装后面的包，并以非零退出码结束。
+
+签名工具优先从 `DEVECO_SDK_HOME`、`OHOS_SDK_HOME` 等环境变量指向的 SDK 中查找 `hap-sign-tool.jar`。也可以设置 `BHDC_HAP_SIGN_TOOL` 指向该文件。找不到工具时会输出获取方式，不会静默失败。
+
+### 体检
+
+```bash
+bhdc doctor
+bhdc doctor app.hap
+bhdc doctor app.hap --json
+```
+
+`doctor` 逐项检查并输出结果表：凭据是否存在、账号实名状态、账号调试证书名额、设备连接与授权、设备是否已登记到账号、签名工具与 Java 是否可用、本机证书与 Profile 是否在有效期内、安装包解析结果（包名、版本、模块、最低 API）。
+
+每一项给出通过、警告或失败，失败项紧跟修复命令；`--json` 输出同样的结构化结果，`checks` 数组的元素包含 `name`、`status`、`detail` 与 `fix`。存在失败项时进程以非零退出码结束。
 
 ### JSON 输出
 
@@ -91,7 +136,7 @@ betterhdc install --auto-sign app.hap --target <设备连接键>
   "ok": true,
   "bundleName": "com.example.app",
   "udid": "0123456789ABCDEF",
-  "output": "/home/user/.betterhdc/output/app-signed.hap",
+  "output": "/home/user/.bhdc/output/app-signed.hap",
   "verified": true
 }
 ```
@@ -103,11 +148,25 @@ betterhdc install --auto-sign app.hap --target <设备连接键>
   "schema": 1,
   "ok": false,
   "error": "签名材料已过期或文件不完整",
-  "action": "请执行 betterhdc cert apply --bundle com.example.app"
+  "action": "请执行 bhdc cert apply --bundle com.example.app"
 }
 ```
 
-预演模式下增加 `dryRun: true` 与 `commands` 数组。`cert list --json` 的 `materials` 数组包含包名、设备 UDID、团队、证书名称、颁发时间、到期时间、过期标记与材料目录。`targets --json` 输出 `schema`、`ok` 与 `targets` 数组，数组元素包含 `connectKey`、`connType`、`status`、`devName` 与 `authorized`。
+预演模式下增加 `dryRun: true` 与 `commands` 数组。
+
+各命令的 JSON 字段：
+
+- `targets`：`targets` 数组，元素包含 `connectKey`、`connType`、`status`、`devName` 与 `authorized`。
+- `cert apply`：`reusedCertificate`、`reusedProfile`、`teamId`、`certName`、`certificateNotAfter`、`bundleName`、`udid`、`profileNotAfter`、`certificateDir`、`profileDir`。
+- `cert list`：`certificates` 数组（`teamId`、`certId`、`certName`、`keystoreAlias`、`createdAt`、`expiresAt`、`expired`、`expiresSoon`、`bundleCount`、`directory`）、`profiles` 数组（`bundleName`、`udid`、`teamId`、`certName`、`createdAt`、`expiresAt`、`expired`、`expiresSoon`、`directory`）与 `teams` 数组（`teamId`、`teamName`、`certLimit`、`used`、`remaining`、`certificates`）。
+- `cert delete`：`certId`、`certName`、`teamId`。
+- `device list`：`targets` 数组（`connectKey`、`connType`、`status`、`authorized`、`registeredTeam`）与 `teams` 数组（`teamId`、`teamName`、`deviceLimit`、`registered`、`devices`）。
+- `device register`：`registered`、`deviceId`、`deviceName`、`teamId`。
+- `sign`：`bundleName`、`udid`、`output`、`verified`。
+- `install --auto-sign`：`bundleName`、`udid` 与 `packages` 数组，元素包含 `path`、`bundleName`、`shared`、`output`、`exitCode`、`installed`。
+- `doctor`：`checks` 数组，元素包含 `name`、`status`、`detail` 与 `fix`。
+
+账号接口排查：设置 `BHDC_DEBUG_AGC=1` 会输出 AppGallery Connect 的原始响应，便于确认接口字段变化。
 
 ## 构建
 
@@ -124,9 +183,9 @@ bash scripts/build.sh macos
 产物路径：
 
 ```text
-build/linux/betterhdc
-build/windows/betterhdc.exe
-build/macos/betterhdc
+build/linux/bhdc
+build/windows/bhdc.exe
+build/macos/bhdc
 ```
 
 Linux 依赖示例：
@@ -148,16 +207,16 @@ macOS 使用系统 zlib。Windows 使用 MSYS2 MinGW-w64 时，安装 `mingw-w64
 ## 使用示例
 
 ```bash
-betterhdc targets --json
-betterhdc shell bm get -u
-betterhdc file send local.hap /data/local/tmp/local.hap
-betterhdc file recv /data/local/tmp/local.hap local.hap
-betterhdc login
-betterhdc device udid
-betterhdc cert apply --bundle com.example.app
-betterhdc sign app.hap
-betterhdc install --auto-sign app.hap
-betterhdc uninstall com.example.app
+bhdc targets --json
+bhdc shell bm get -u
+bhdc file send local.hap /data/local/tmp/local.hap
+bhdc file recv /data/local/tmp/local.hap local.hap
+bhdc login
+bhdc device udid
+bhdc cert apply --bundle com.example.app
+bhdc sign app.hap
+bhdc install --auto-sign app.hap
+bhdc uninstall com.example.app
 ```
 
 如果本机已经运行官方 `hdc` 服务，先执行 `hdc kill`，避免旧服务占用端口并拒绝识别新增命令。
@@ -180,7 +239,7 @@ betterhdc uninstall com.example.app
 构建测试目标并运行本地测试：
 
 ```bash
-cmake --preset linux -DBETTERHDC_BUILD_TESTS=ON
+cmake --preset linux -DBHDC_BUILD_TESTS=ON
 cmake --build --preset linux
 ctest --test-dir build/linux --output-on-failure
 ```
@@ -190,14 +249,14 @@ ctest --test-dir build/linux --output-on-failure
 签名与 Profile 测试需要本机提供测试材料，通过以下环境变量指定；未设置时测试输出跳过说明：
 
 ```text
-BETTERHDC_TEST_P12
-BETTERHDC_TEST_CER
-BETTERHDC_TEST_P7B
-BETTERHDC_TEST_HAP
-BETTERHDC_TEST_HAP_COMPRESSED
-BETTERHDC_TEST_KEY_ALIAS
-BETTERHDC_TEST_KEYSTORE_PASSWORD
-BETTERHDC_TEST_KEY_PASSWORD
+BHDC_TEST_P12
+BHDC_TEST_CER
+BHDC_TEST_P7B
+BHDC_TEST_HAP
+BHDC_TEST_HAP_COMPRESSED
+BHDC_TEST_KEY_ALIAS
+BHDC_TEST_KEYSTORE_PASSWORD
+BHDC_TEST_KEY_PASSWORD
 ```
 
 登录、证书申请与真机安装需要真实华为账号、已登记设备及开发者模式，无法在离线环境验证。
