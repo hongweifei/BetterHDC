@@ -159,6 +159,22 @@ jobs:
             echo "tag 与 CMakeLists.txt 的版本号不一致，拒绝发布" >&2
             exit 1
           fi
+      - name: Resolve release base
+        run: |
+          tag="${GITHUB_REF#refs/tags/}"
+          if git tag --merged "$tag" --sort=-creatordate | grep -E '^v[0-9]' | grep -vx "$tag" | head -n 1 | grep -q .; then
+            echo "已有上一个发布 tag，发布说明从该 tag 起算"
+            exit 0
+          fi
+          # 第一个发布 tag：以社区上游仓库的合并基点为起点，避免把上游提交写进发布说明。
+          # 上游主仓在 GitCode，GitHub 上只有镜像且长期落后，因此不使用镜像。
+          if ! git fetch --no-tags https://gitcode.com/openharmony/developtools_hdc.git master:refs/remotes/upstream/master; then
+            echo "无法从 GitCode 获取上游基线，拒绝生成混入上游提交的发布说明" >&2
+            exit 1
+          fi
+          base="$(git merge-base "$tag" refs/remotes/upstream/master)"
+          echo "RELEASE_BASE=$base" >> "$GITHUB_ENV"
+          echo "上游基线：$base"
       - name: Generate release notes
         run: bash scripts/release-notes.sh "${GITHUB_REF#refs/tags/}" > notes.md
       - uses: actions/download-artifact@v4
