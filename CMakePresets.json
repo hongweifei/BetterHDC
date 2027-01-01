@@ -12,13 +12,43 @@
     },
     {
       "name": "windows-mingw",
-      "displayName": "Windows MinGW-w64 cross build",
+      "displayName": "Windows MinGW-w64 with GCC",
       "generator": "Unix Makefiles",
       "binaryDir": "${sourceDir}/build/windows",
       "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64.cmake",
       "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-mingw-clang",
+      "displayName": "Windows MinGW-w64 with Clang",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/windows-clang",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-clang.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-mingw-zig",
+      "displayName": "Windows MinGW-w64 with Zig",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/windows-zig",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/zig.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux host with Clang",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/build/linux-clang",
+      "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "BHDC_DEPS_PREFIX": "${sourceDir}/third_party/deps/windows"
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
       }
     },
     {
@@ -39,6 +69,18 @@
     {
       "name": "windows-mingw",
       "configurePreset": "windows-mingw"
+    },
+    {
+      "name": "windows-mingw-clang",
+      "configurePreset": "windows-mingw-clang"
+    },
+    {
+      "name": "windows-mingw-zig",
+      "configurePreset": "windows-mingw-zig"
+    },
+    {
+      "name": "linux-clang",
+      "configurePreset": "linux-clang"
     },
     {
       "name": "macos",

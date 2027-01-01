@@ -1,7 +1,6 @@
 # 构建输出
 /build/
 /out/
-/third_party/deps/
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake

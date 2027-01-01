@@ -1,0 +1,122 @@
+name: build
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "*"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux / ${{ matrix.toolchain }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: default
+            directory: linux
+          - toolchain: clang
+            directory: linux-clang
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang cmake pkg-config \
+            libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev curl
+      - name: Build
+        run: bash scripts/build.sh linux ${{ matrix.toolchain }}
+      - name: Test
+        run: ctest --test-dir build/${{ matrix.directory }} --output-on-failure
+      - name: Package
+        run: tar czf bhdc-linux-${{ matrix.directory }}.tar.gz -C build/${{ matrix.directory }} bhdc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bhdc-linux-${{ matrix.directory }}
+          path: bhdc-linux-${{ matrix.directory }}.tar.gz
+
+  windows:
+    name: Windows / ${{ matrix.toolchain }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: default
+            directory: windows
+            compiler: mingw-w64-x86_64-gcc
+          - toolchain: clang
+            directory: windows-clang
+            compiler: mingw-w64-x86_64-clang
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-make
+            mingw-w64-x86_64-libuv
+            mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-libusb
+            mingw-w64-x86_64-lz4
+            mingw-w64-x86_64-zlib
+            ${{ matrix.compiler }}
+      - name: Build
+        run: bash scripts/build.sh windows ${{ matrix.toolchain }}
+      - name: Test
+        run: ctest --test-dir build/${{ matrix.directory }} --output-on-failure
+      - name: Package
+        run: tar czf bhdc-windows-${{ matrix.directory }}.tar.gz -C build/${{ matrix.directory }} bhdc.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bhdc-windows-${{ matrix.directory }}
+          path: bhdc-windows-${{ matrix.directory }}.tar.gz
+
+  macos:
+    name: macOS / Apple Clang
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install cmake pkg-config libuv openssl libusb lz4
+      - name: Build
+        run: bash scripts/build.sh macos
+      - name: Test
+        run: ctest --test-dir build/macos --output-on-failure
+      - name: Package
+        run: tar czf bhdc-macos.tar.gz -C build/macos bhdc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bhdc-macos
+          path: bhdc-macos.tar.gz
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs:
+      - linux
+      - windows
+      - macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.tar.gz
+          generate_release_notes: true

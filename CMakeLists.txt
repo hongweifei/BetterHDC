@@ -137,43 +137,37 @@ target_compile_definitions(bhdc PRIVATE
 
 if(WIN32)
     target_compile_definitions(bhdc PRIVATE HOST_MINGW WIN32_LEAN_AND_MEAN)
-    find_path(BHDC_LIBUV_INCLUDE_DIR uv.h PATHS ${BHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_library(BHDC_LIBUV_LIBRARY NAMES uv libuv PATHS ${BHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    if(EXISTS ${BHDC_DEPS_PREFIX}/lib/libuv.a)
-        set(BHDC_LIBUV_LIBRARY ${BHDC_DEPS_PREFIX}/lib/libuv.a)
+    # 依赖来自 MSYS2 的 mingw 包；需要指向其他前缀（例如交叉编译产物）时设置 BHDC_DEPS_PREFIX。
+    # MinGW-w64 的 UCRT 与 MSVCRT 版本不能混链，因此统一按名字链接静态库。
+    set(BHDC_DEPS_INCLUDE_HINTS)
+    set(BHDC_DEPS_LIBRARY_HINTS)
+    if(BHDC_DEPS_PREFIX)
+        list(APPEND BHDC_DEPS_INCLUDE_HINTS ${BHDC_DEPS_PREFIX}/include ${BHDC_DEPS_PREFIX}/include/libusb-1.0)
+        list(APPEND BHDC_DEPS_LIBRARY_HINTS ${BHDC_DEPS_PREFIX}/lib ${BHDC_DEPS_PREFIX}/lib64)
     endif()
-    find_path(BHDC_OPENSSL_INCLUDE_DIR openssl/ssl.h PATHS ${BHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_library(BHDC_SSL_LIBRARY NAMES ssl libssl PATHS ${BHDC_DEPS_PREFIX}/lib ${BHDC_DEPS_PREFIX}/lib64 NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_library(BHDC_CRYPTO_LIBRARY NAMES crypto libcrypto PATHS ${BHDC_DEPS_PREFIX}/lib ${BHDC_DEPS_PREFIX}/lib64 NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_path(BHDC_LIBUSB_INCLUDE_DIR libusb.h PATHS ${BHDC_DEPS_PREFIX}/include/libusb-1.0 NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_library(BHDC_LIBUSB_LIBRARY NAMES usb-1.0 libusb-1.0 PATHS ${BHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_path(BHDC_LZ4_INCLUDE_DIR lz4.h PATHS ${BHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_library(BHDC_LZ4_LIBRARY NAMES lz4 liblz4 PATHS ${BHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    find_path(BHDC_ZLIB_INCLUDE_DIR zlib.h PATHS ${BHDC_DEPS_PREFIX}/include NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    if(EXISTS ${BHDC_DEPS_PREFIX}/lib/libzlibstatic.a)
-        set(BHDC_ZLIB_LIBRARY ${BHDC_DEPS_PREFIX}/lib/libzlibstatic.a)
-    elseif(EXISTS ${BHDC_DEPS_PREFIX}/lib/libz.a)
-        set(BHDC_ZLIB_LIBRARY ${BHDC_DEPS_PREFIX}/lib/libz.a)
-    else()
-        find_library(BHDC_ZLIB_LIBRARY NAMES z zlibstatic PATHS ${BHDC_DEPS_PREFIX}/lib NO_CMAKE_FIND_ROOT_PATH NO_DEFAULT_PATH REQUIRED)
-    endif()
-    target_include_directories(bhdc PRIVATE
+    find_path(BHDC_LIBUV_INCLUDE_DIR uv.h HINTS ${BHDC_DEPS_INCLUDE_HINTS} REQUIRED)
+    find_path(BHDC_OPENSSL_INCLUDE_DIR openssl/ssl.h HINTS ${BHDC_DEPS_INCLUDE_HINTS} REQUIRED)
+    find_path(BHDC_LIBUSB_INCLUDE_DIR libusb.h HINTS ${BHDC_DEPS_INCLUDE_HINTS} REQUIRED)
+    find_path(BHDC_LZ4_INCLUDE_DIR lz4.h HINTS ${BHDC_DEPS_INCLUDE_HINTS} REQUIRED)
+    find_path(BHDC_ZLIB_INCLUDE_DIR zlib.h HINTS ${BHDC_DEPS_INCLUDE_HINTS} REQUIRED)
+    target_link_directories(bhdc PRIVATE ${BHDC_DEPS_LIBRARY_HINTS})
+    # 依赖头文件按系统头文件处理：既压掉第三方头文件的告警，也让 zig 先搜索自身的 libc++ 头文件。
+    target_include_directories(bhdc SYSTEM PRIVATE
         ${BHDC_LIBUV_INCLUDE_DIR}
         ${BHDC_OPENSSL_INCLUDE_DIR}
         ${BHDC_LIBUSB_INCLUDE_DIR}
         ${BHDC_LZ4_INCLUDE_DIR}
         ${BHDC_ZLIB_INCLUDE_DIR}
     )
-    target_link_directories(bhdc PRIVATE ${BHDC_DEPS_PREFIX}/lib ${BHDC_DEPS_PREFIX}/lib64)
-    target_link_libraries(bhdc PRIVATE
-        ${BHDC_SSL_LIBRARY}
-        ${BHDC_CRYPTO_LIBRARY}
-        ${BHDC_LIBUV_LIBRARY}
-        ${BHDC_LIBUSB_LIBRARY}
-        ${BHDC_LZ4_LIBRARY}
-        ${BHDC_ZLIB_LIBRARY}
-        ws2_32 setupapi iphlpapi userenv advapi32 shell32 ole32 uuid gdi32 crypt32 dbghelp winpthread
-    )
+    # bcrypt 由静态 libcrypto 需要；libuv 需要 WaitOnAddress 与 WakeByAddressSingle，
+    # 这两个符号在部分 mingw-w64 版本里只由 mincore 的导入库提供。
+    set(BHDC_WIN_LIBRARIES
+        ws2_32 setupapi iphlpapi userenv advapi32 shell32 ole32 uuid gdi32 crypt32 dbghelp bcrypt mincore)
+    find_library(BHDC_WINPTHREAD_LIBRARY NAMES winpthread HINTS ${BHDC_DEPS_LIBRARY_HINTS})
+    if(BHDC_WINPTHREAD_LIBRARY)
+        list(APPEND BHDC_WIN_LIBRARIES winpthread)
+    endif()
+    target_link_libraries(bhdc PRIVATE ssl crypto uv usb-1.0 lz4 z ${BHDC_WIN_LIBRARIES})
     target_link_options(bhdc PRIVATE -static -static-libgcc -static-libstdc++)
 else()
     find_package(PkgConfig REQUIRED)
@@ -222,8 +216,6 @@ if(BHDC_BUILD_TESTS)
     )
     target_include_directories(bhdc-tests PRIVATE
         src/host/better
-        ${BHDC_LIBUV_INCLUDE_DIR}
-        ${BHDC_ZLIB_INCLUDE_DIR}
         ${LIBUV_INCLUDE_DIRS}
         ${ZLIB_INCLUDE_DIRS}
     )
@@ -233,15 +225,15 @@ if(BHDC_BUILD_TESTS)
         USE_CONFIG_UV_THREADS
         SIZE_THREAD_POOL=128
     )
-    target_link_libraries(bhdc-tests PRIVATE
-        ${BHDC_LIBUV_LIBRARY}
-        ${BHDC_ZLIB_LIBRARY}
-        ${LIBUV_LIBRARIES}
-        ${ZLIB_LIBRARIES}
-    )
+    target_link_libraries(bhdc-tests PRIVATE ${LIBUV_LIBRARIES} ${ZLIB_LIBRARIES})
     if(WIN32)
-        target_link_libraries(bhdc-tests PRIVATE
-            ws2_32 setupapi iphlpapi userenv advapi32 shell32 ole32 uuid gdi32 crypt32 dbghelp winpthread)
+        # 测试目标与主程序使用同一套依赖与系统库。
+        target_link_directories(bhdc-tests PRIVATE ${BHDC_DEPS_LIBRARY_HINTS})
+        target_include_directories(bhdc-tests SYSTEM PRIVATE ${BHDC_LIBUV_INCLUDE_DIR} ${BHDC_ZLIB_INCLUDE_DIR})
+        target_link_libraries(bhdc-tests PRIVATE uv z ${BHDC_WIN_LIBRARIES})
+        if(BHDC_WINPTHREAD_LIBRARY)
+            target_link_libraries(bhdc-tests PRIVATE winpthread)
+        endif()
         target_link_options(bhdc-tests PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
     add_test(NAME bhdc-tools COMMAND bhdc-tests)
