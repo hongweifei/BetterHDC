@@ -48,10 +48,14 @@ jobs:
         include:
           - toolchain: default
             directory: windows
-            compiler: mingw-w64-x86_64-gcc
+            msystem: UCRT64
+            prefix: mingw-w64-ucrt-x86_64
+            compiler: mingw-w64-ucrt-x86_64-gcc
           - toolchain: clang
             directory: windows-clang
-            compiler: mingw-w64-x86_64-clang
+            msystem: CLANG64
+            prefix: mingw-w64-clang-x86_64
+            compiler: mingw-w64-clang-x86_64-clang
     defaults:
       run:
         shell: msys2 {0}
@@ -60,16 +64,17 @@ jobs:
       - name: Install dependencies
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: ${{ matrix.msystem }}
           update: true
           install: >-
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-make
-            mingw-w64-x86_64-libuv
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-libusb
-            mingw-w64-x86_64-lz4
-            mingw-w64-x86_64-zlib
+            ${{ matrix.prefix }}-cmake
+            ${{ matrix.prefix }}-make
+            ${{ matrix.prefix }}-libuv
+            ${{ matrix.prefix }}-openssl
+            ${{ matrix.prefix }}-libusb
+            ${{ matrix.prefix }}-lz4
+            ${{ matrix.prefix }}-zlib
+            ${{ matrix.prefix }}-python
             ${{ matrix.compiler }}
       - name: Build
         run: bash scripts/build.sh windows ${{ matrix.toolchain }}

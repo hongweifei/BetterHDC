@@ -198,9 +198,13 @@ else()
         pthread
         dl
     )
+    # HOST_MAC 与 HOST_LINUX 与上游 BUILD.gn 保持一致：平台相关的 socketpair、文件描述符清理与系统标识
+    # 都由这两个宏选择，缺少它们时 macOS 会编译到 Linux 的实现。
     if(APPLE)
+        target_compile_definitions(bhdc PRIVATE HOST_MAC)
         target_link_libraries(bhdc PRIVATE "-framework CoreFoundation" "-framework IOKit")
     else()
+        target_compile_definitions(bhdc PRIVATE HOST_LINUX)
         target_link_libraries(bhdc PRIVATE rt)
     endif()
 endif()

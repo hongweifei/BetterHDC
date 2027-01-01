@@ -17,7 +17,7 @@ bash scripts/build.sh linux clang
 bash scripts/build.sh windows clang
 ```
 
-Windows 在 MSYS2 的 MinGW-w64 终端里执行，依赖用 `pacman` 安装。
+Windows 在 MSYS2 的 UCRT64 终端（GCC）或 CLANG64 终端（Clang）里执行，依赖用 `pacman` 安装，包名带对应子系统的前缀：UCRT64 用 `mingw-w64-ucrt-x86_64-*`，CLANG64 用 `mingw-w64-clang-x86_64-*`。
 
 ## 追上游
 
