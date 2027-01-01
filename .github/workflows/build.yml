@@ -67,6 +67,7 @@ jobs:
           msystem: ${{ matrix.msystem }}
           update: true
           install: >-
+            make
             ${{ matrix.prefix }}-cmake
             ${{ matrix.prefix }}-make
             ${{ matrix.prefix }}-libuv

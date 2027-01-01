@@ -28,6 +28,15 @@ require() {
     [ "$missing" -eq 0 ]
 }
 
+# MSYS2 子系统名到依赖包前缀：UCRT64 与 CLANG64 有独立仓库，MINGW64 的包名不带中缀。
+package_prefix() {
+    case "${MSYSTEM:-UCRT64}" in
+        UCRT64) echo mingw-w64-ucrt-x86_64 ;;
+        CLANG64) echo mingw-w64-clang-x86_64 ;;
+        *) echo mingw-w64-x86_64 ;;
+    esac
+}
+
 # 依赖包是否齐全：逐个检查头文件，缺失时打印安装命令。
 require_headers() {
     local prefix="$1"
@@ -82,8 +91,11 @@ case "$PLATFORM" in
             exit 1
         fi
         # 依赖包名跟随所在子系统：UCRT64 用 mingw-w64-ucrt-x86_64-*，CLANG64 用 mingw-w64-clang-x86_64-*。
-        prefix="mingw-w64-$(printf '%s' "${MSYSTEM:-UCRT64}" | tr '[:upper:]' '[:lower:]')-x86_64"
-        if ! require cmake make; then
+        prefix="$(package_prefix)"
+        # UCRT64 与 CLANG64 的 make 包提供 mingw32-make，MSYS2 基础环境提供 make，两者都可以。
+        make_program=make
+        have make || make_program=mingw32-make
+        if ! require cmake "$make_program"; then
             echo "在 MSYS2 的 ${MSYSTEM:-UCRT64} 终端里安装构建工具：" >&2
             echo "  pacman -S --needed $prefix-cmake $prefix-make" >&2
             exit 1
@@ -101,7 +113,9 @@ case "$PLATFORM" in
             windows-mingw) outdir=windows ;;
             windows-mingw-clang) outdir=windows-clang ;;
         esac
-        build "$preset" "build/$outdir/bhdc.exe" -DBHDC_DEPS_PREFIX="$MINGW_PREFIX"
+        make_args=()
+        [ "$make_program" = "make" ] || make_args=("-DCMAKE_MAKE_PROGRAM=$(command -v "$make_program")")
+        build "$preset" "build/$outdir/bhdc.exe" -DBHDC_DEPS_PREFIX="$MINGW_PREFIX" "${make_args[@]}"
         ;;
     macos)
         if ! require cmake make pkg-config; then
