@@ -23,87 +23,120 @@ jobs:
             directory: linux-clang
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential clang cmake pkg-config \
-            libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev curl
+            libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev python3 curl
       - name: Build
-        run: bash scripts/build.sh linux ${{ matrix.toolchain }}
+        run: cmake --preset ${{ matrix.directory }} -DBHDC_STATIC=ON && cmake --build --preset ${{ matrix.directory }}
       - name: Test
         run: ctest --test-dir build/${{ matrix.directory }} --output-on-failure
+      - name: Version
+        run: build/${{ matrix.directory }}/bhdc --version
       - name: Package
-        run: tar czf bhdc-linux-${{ matrix.directory }}.tar.gz -C build/${{ matrix.directory }} bhdc
+        run: |
+          version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          arch="$(uname -m)"
+          name="bhdc-${version}-linux-${arch}"
+          mkdir -p "dist/$name"
+          cp "build/${{ matrix.directory }}/bhdc" "dist/$name/"
+          tar czf "dist/$name.tar.gz" -C dist "$name"
+          rm -rf "dist/$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: bhdc-linux-${{ matrix.directory }}
-          path: bhdc-linux-${{ matrix.directory }}.tar.gz
+          name: linux-${{ matrix.directory }}
+          path: dist/*.tar.gz
 
   windows:
-    name: Windows / ${{ matrix.toolchain }}
+    name: Windows / UCRT64
     runs-on: windows-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - toolchain: default
-            directory: windows
-            msystem: UCRT64
-            prefix: mingw-w64-ucrt-x86_64
-            compiler: mingw-w64-ucrt-x86_64-gcc
     defaults:
       run:
         shell: msys2 {0}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install dependencies
         uses: msys2/setup-msys2@v2
         with:
-          msystem: ${{ matrix.msystem }}
+          msystem: UCRT64
           update: true
           install: >-
             make
-            ${{ matrix.prefix }}-cmake
-            ${{ matrix.prefix }}-make
-            ${{ matrix.prefix }}-libuv
-            ${{ matrix.prefix }}-openssl
-            ${{ matrix.prefix }}-libusb
-            ${{ matrix.prefix }}-lz4
-            ${{ matrix.prefix }}-zlib
-            ${{ matrix.prefix }}-python
-            ${{ matrix.compiler }}
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-libuv
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-libusb
+            mingw-w64-ucrt-x86_64-lz4
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-python
       - name: Build
-        run: bash scripts/build.sh windows ${{ matrix.toolchain }}
+        run: bash scripts/build.sh windows
       - name: Test
-        run: ctest --test-dir build/${{ matrix.directory }} --output-on-failure
+        run: ctest --test-dir build/windows --output-on-failure
+      - name: Version
+        run: build/windows/bhdc.exe --version
+      - name: Check DLL dependencies
+        run: |
+          objdump -p build/windows/bhdc.exe | sed -n 's/.*DLL Name: //p' | sort -u | tee dlls.txt
+          if grep -Eiq '^(lib|msys|cygwin|ucrtbase-|libgcc|libstdc\+\+|libwinpthread)' dlls.txt; then
+            echo "产物依赖了非系统 DLL，发布包不能独立运行" >&2
+            exit 1
+          fi
       - name: Package
-        run: tar czf bhdc-windows-${{ matrix.directory }}.tar.gz -C build/${{ matrix.directory }} bhdc.exe
+        run: |
+          version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          name="bhdc-${version}-windows-x86_64"
+          mkdir -p "dist/$name"
+          cp build/windows/bhdc.exe "dist/$name/"
+          tar czf "dist/$name.tar.gz" -C dist "$name"
+          rm -rf "dist/$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: bhdc-windows-${{ matrix.directory }}
-          path: bhdc-windows-${{ matrix.directory }}.tar.gz
+          name: windows
+          path: dist/*.tar.gz
 
   macos:
     name: macOS / Apple Clang
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install dependencies
         run: brew install cmake pkg-config libuv openssl libusb lz4
       - name: Build
         run: bash scripts/build.sh macos
       - name: Test
         run: ctest --test-dir build/macos --output-on-failure
+      - name: Version
+        run: build/macos/bhdc --version
+      - name: Bundle dependencies
+        run: bash scripts/bundle-macos-deps.sh build/macos/bhdc
       - name: Package
-        run: tar czf bhdc-macos.tar.gz -C build/macos bhdc
+        run: |
+          version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          arch="$(uname -m)"
+          name="bhdc-${version}-macos-${arch}"
+          mkdir -p "dist/$name"
+          cp build/macos/bhdc "dist/$name/"
+          cp -R build/macos/lib "dist/$name/"
+          tar czf "dist/$name.tar.gz" -C dist "$name"
+          rm -rf "dist/$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: bhdc-macos
-          path: bhdc-macos.tar.gz
+          name: macos
+          path: dist/*.tar.gz
 
   release:
     name: Release
-    if: startsWith(github.ref, 'refs/tags/')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs:
       - linux
       - windows
@@ -112,12 +145,33 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check tag matches version
+        run: |
+          version="$(sed -n 's/^project(bhdc VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)"
+          tag="${GITHUB_REF#refs/tags/v}"
+          echo "tag=$tag version=$version"
+          if [ "$tag" != "$version" ]; then
+            echo "tag 与 CMakeLists.txt 的版本号不一致，拒绝发布" >&2
+            exit 1
+          fi
+      - name: Generate release notes
+        run: bash scripts/release-notes.sh "${GITHUB_REF#refs/tags/}" > notes.md
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum *.tar.gz > sha256sums.txt
+          cat sha256sums.txt
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.tar.gz
-          generate_release_notes: true
+          files: |
+            dist/*.tar.gz
+            dist/sha256sums.txt
+          body_path: notes.md

@@ -1,13 +1,17 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(bhdc LANGUAGES C CXX)
+project(bhdc VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 
+# 版本号与构建目标：唯一来源是 project() 的 VERSION。
+set(BHDC_TARGET "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
+
 set(BHDC_DEPS_PREFIX "" CACHE PATH "Prefix containing libuv, OpenSSL, libusb and lz4")
 set(BHDC_BUILD_TESTS ON CACHE BOOL "Build the fork test targets")
+option(BHDC_STATIC "静态链接依赖，产出不依赖系统共享库的可执行文件（Linux 与 Windows）" OFF)
 
 set(BHDC_HOST_SOURCES
     src/host/client.cpp
@@ -34,6 +38,7 @@ set(BHDC_HOST_SOURCES
     src/host/better/auth.cpp
     src/host/better/commands.cpp
     src/host/better/crt_compat.cpp
+    src/host/better/help.cpp
     src/host/better/http.cpp
     src/host/better/json.cpp
     src/host/better/runner.cpp
@@ -150,6 +155,8 @@ target_include_directories(bhdc PRIVATE
 add_dependencies(bhdc bhdc_hash)
 
 target_compile_definitions(bhdc PRIVATE
+    BHDC_VERSION="${PROJECT_VERSION}"
+    BHDC_TARGET="${BHDC_TARGET}"
     HDC_HOST
     HARMONY_PROJECT
     USE_CONFIG_UV_THREADS
@@ -232,6 +239,10 @@ else()
         target_compile_definitions(bhdc PRIVATE HOST_LINUX)
         target_link_libraries(bhdc PRIVATE rt)
     endif()
+    # 发布产物要求自包含：Linux 全静态链接，避免依赖目标机器的 libuv、OpenSSL 与 glibc。
+    if(BHDC_STATIC AND NOT APPLE)
+        target_link_options(bhdc PRIVATE -static)
+    endif()
 endif()
 
 if(BHDC_BUILD_TESTS)
@@ -249,6 +260,8 @@ if(BHDC_BUILD_TESTS)
         ${ZLIB_INCLUDE_DIRS}
     )
     target_compile_definitions(bhdc-tests PRIVATE
+        BHDC_VERSION="${PROJECT_VERSION}"
+        BHDC_TARGET="${BHDC_TARGET}"
         HDC_HOST
         HARMONY_PROJECT
         USE_CONFIG_UV_THREADS
