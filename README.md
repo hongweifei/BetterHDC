@@ -170,39 +170,67 @@ bhdc doctor app.hap --json
 
 ## 构建
 
-依赖：CMake 3.20 或更高版本、C++17 编译器、Python 3、curl、JDK 17 或更高版本、libuv、OpenSSL、libusb、lz4、zlib。Windows 使用 MinGW-w64，不支持 MSVC。签名与安装还需要 HarmonyOS SDK 中的 `hap-sign-tool.jar`。
+依赖全部来自系统包管理器，不需要自己编译 libuv、OpenSSL、libusb、lz4 与 zlib。签名与安装还需要 JDK 17 或更高版本，以及 HarmonyOS SDK 中的 `hap-sign-tool.jar`。
 
-一条命令完成构建：
+| 平台 | 包管理器 | 安装命令 |
+| --- | --- | --- |
+| Debian 或 Ubuntu | apt | `sudo apt-get install build-essential cmake pkg-config libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev curl` |
+| Windows | MSYS2 pacman | `pacman -S --needed mingw-w64-x86_64-cmake mingw-w64-x86_64-make mingw-w64-x86_64-libuv mingw-w64-x86_64-openssl mingw-w64-x86_64-libusb mingw-w64-x86_64-lz4 mingw-w64-x86_64-zlib` |
+| macOS | Homebrew | `brew install cmake pkg-config libuv openssl libusb lz4` |
+
+Windows 在 MSYS2 的 **MinGW-w64 终端**里执行构建命令，`pacman` 依赖还需要对应的编译器包：GCC 用 `mingw-w64-x86_64-gcc`，Clang 用 `mingw-w64-x86_64-clang`。
+
+### 工具链选择
 
 ```bash
 bash scripts/build.sh linux
+bash scripts/build.sh linux clang
 bash scripts/build.sh windows
+bash scripts/build.sh windows clang
 bash scripts/build.sh macos
 ```
 
-产物路径：
+第二个参数选择编译器，`default` 使用平台默认编译器（Linux 与 macOS 是 GCC 与 Apple Clang，Windows 是 MinGW-w64 GCC），`clang` 使用 Clang。也可以用 `CC` 与 `CXX` 环境变量指定编译器，首次配置时生效。
+
+支持矩阵：
+
+| 平台 | GCC | Clang | Zig |
+| --- | --- | --- | --- |
+| Linux | 支持 | 支持 | 不支持 |
+| Windows | 支持（MinGW-w64） | 支持（MinGW-w64） | 不支持 |
+| macOS | 不支持 | 支持（Apple Clang） | 不支持 |
+
+推荐组合：Linux 用 GCC，Windows 用 MinGW-w64 GCC，macOS 用 Apple Clang。
+
+Zig 不在此列：`zig cc` 与 `zig c++` 的 mingw sysroot 使用 UCRT 头文件，其中的 `sec_api` 覆盖声明与上游 securec 自带的 `*_s` 实现冲突，编译 `third_party/bounds_checking_function` 时会报重复定义。要让 Zig 进入支持范围，需要先解决 securec 与 UCRT `sec_api` 的重叠。
+
+C 运行时一致性：MinGW-w64 的 UCRT 版本与 MSVCRT 版本不能混链。本仓库的 Windows 依赖一律使用 MSYS2 的 `mingw64` 软件包（MSVCRT 运行时），编译时按名字链接这些静态库，因此不要同时混用 `ucrt64` 或 `clang64` 环境里的同名库。
+
+### 产物路径
 
 ```text
 build/linux/bhdc
+build/linux-clang/bhdc
 build/windows/bhdc.exe
+build/windows-clang/bhdc.exe
 build/macos/bhdc
 ```
 
-Linux 依赖示例：
+测试目标随主程序一起构建：
 
 ```bash
-sudo apt-get install libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev curl python3
+ctest --test-dir build/windows --output-on-failure
 ```
 
-macOS 依赖示例：
+### 交叉编译
 
-```bash
-brew install libuv openssl libusb lz4 pkg-config python3
-```
+CMake 是唯一构建入口，Windows 的交叉编译用 `cmake/toolchains/mingw-w64.cmake`，并把 `BHDC_DEPS_PREFIX` 指向目标平台的依赖前缀（libuv、OpenSSL、libusb、lz4、zlib 的头文件与静态库）。
 
-macOS 使用系统 zlib。Windows 使用 MSYS2 MinGW-w64 时，安装 `mingw-w64-x86_64-gcc`、`mingw-w64-x86_64-cmake`、`mingw-w64-x86_64-libuv`、`mingw-w64-x86_64-openssl`、`mingw-w64-x86_64-libusb`、`mingw-w64-x86_64-lz4`、`mingw-w64-x86_64-zlib`，然后执行 `bash scripts/build.sh windows`。脚本读取 `MINGW_PREFIX`，直接使用 MSYS2 依赖。
+### 持续集成与预编译包
 
-在 Linux 上为 Windows 交叉编译时，先执行 `bash scripts/build-deps.sh windows`。脚本下载并编译 libuv、OpenSSL、libusb、lz4、zlib 与 securec，产物写入 `third_party/deps/windows`。
+`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（MinGW-w64 GCC 与 Clang）与 macOS（Apple Clang）上分别构建并运行测试，每个组合都产出压缩包。推送到 `master` 与标签时触发；推送标签时自动发布 Release，预编译包在仓库的 [Releases](https://github.com/hongweifei/BetterHDC/releases) 页面下载，不需要自己构建。
+
+上游的 `BUILD.gn` 构建保持原样，供 OpenHarmony 整机集成使用。
 
 ## 使用示例
 

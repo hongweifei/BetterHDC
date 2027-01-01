@@ -2,22 +2,22 @@
 
 ## 构建
 
+依赖从系统包管理器安装，见 `README.md` 的构建章节。构建入口只有一个：
+
 ```bash
 bash scripts/build.sh linux
+bash scripts/build.sh windows
+bash scripts/build.sh macos
 ```
 
-Windows 使用 MSYS2 MinGW-w64：
+选择编译器时追加第二个参数：
 
 ```bash
-bash scripts/build.sh windows
+bash scripts/build.sh linux clang
+bash scripts/build.sh windows clang
 ```
 
-交叉编译 Windows 版本：
-
-```bash
-bash scripts/build-deps.sh windows
-bash scripts/build.sh windows
-```
+Windows 在 MSYS2 的 MinGW-w64 终端里执行，依赖用 `pacman` 安装。
 
 ## 追上游
 
@@ -36,10 +36,9 @@ git checkout -B master OpenHarmony-v6.0-Release
 ## 提交规则
 
 - 一个提交只解决一个主题。
-- 提交信息使用中文，格式为 `类型: 中文祈使句`，概括行不加句号并控制在一行内。
-- 类型取值为 `build`、`feat`、`docs`、`chore`、`fix`、`refactor`、`test`。
+- 提交信息格式为 `前缀: 中文祈使句`，只写一行主题，不加句号，不写正文列表与过程记录。
+- 前缀取值为 `feat`、`fix`、`docs`、`build`、`chore`、`refactor`、`test`。
 - 示例：`feat: 增加 targets 的 JSON 输出`。
-- 需要说明原因、影响或取舍时，在空行之后写中文正文，每段使用完整句子，不写过程记录。
 - 不使用内部过程用语。
 - 不提交构建产物、签名材料与账号凭据。
 - 保留 Apache-2.0 许可证、`NOTICE` 与所有上游版权头。
