@@ -175,11 +175,10 @@ bhdc doctor app.hap --json
 | 平台 | 包管理器 | 安装命令 |
 | --- | --- | --- |
 | Debian 或 Ubuntu | apt | `sudo apt-get install build-essential clang cmake pkg-config libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev python3 curl` |
-| Windows（GCC） | MSYS2 pacman，UCRT64 终端 | `pacman -S --needed mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libuv mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-lz4 mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-python` |
-| Windows（Clang） | MSYS2 pacman，CLANG64 终端 | `pacman -S --needed mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-make mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-libuv mingw-w64-clang-x86_64-openssl mingw-w64-clang-x86_64-libusb mingw-w64-clang-x86_64-lz4 mingw-w64-clang-x86_64-zlib mingw-w64-clang-x86_64-python` |
+| Windows | MSYS2 pacman，UCRT64 终端 | `pacman -S --needed make mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libuv mingw-w64-ucrt-x86_64-openssl mingw-w64-ucrt-x86_64-libusb mingw-w64-ucrt-x86_64-lz4 mingw-w64-ucrt-x86_64-zlib mingw-w64-ucrt-x86_64-python` |
 | macOS | Homebrew | `brew install cmake pkg-config libuv openssl libusb lz4` |
 
-Windows 使用 MSYS2 的 UCRT64 或 CLANG64 子系统，依赖包名带对应前缀：UCRT64 用 `mingw-w64-ucrt-x86_64-*`，CLANG64 用 `mingw-w64-clang-x86_64-*`。构建时在对应子系统自己的终端里执行，`pacman` 与编译器都在该子系统的 `PATH` 中。CMake 需要 Python 解释器生成 `hdc_hash_gen.h`，因此 Python 包也在安装清单里。`libusb` 只存在于 UCRT64 与 CLANG64 仓库，MinGW64 仓库没有这个包。
+Windows 使用 MSYS2 的 **UCRT64** 子系统，依赖包名带 `mingw-w64-ucrt-x86_64-` 前缀。在 UCRT64 终端里执行构建命令，`pacman` 与编译器都在该子系统的 `PATH` 中。CMake 需要 Python 解释器生成 `hdc_hash_gen.h`，因此 Python 包也在安装清单里。`libusb` 只存在于 UCRT64 与 CLANG64 仓库，MinGW64 仓库没有这个包，所以 Windows 的 GCC 构建固定使用 UCRT64。
 
 ### 工具链选择
 
@@ -187,25 +186,24 @@ Windows 使用 MSYS2 的 UCRT64 或 CLANG64 子系统，依赖包名带对应前
 bash scripts/build.sh linux
 bash scripts/build.sh linux clang
 bash scripts/build.sh windows
-bash scripts/build.sh windows clang
 bash scripts/build.sh macos
 ```
 
-第二个参数选择编译器，`default` 使用平台默认编译器（Linux 与 macOS 是 GCC 与 Apple Clang，Windows 是 MinGW-w64 GCC），`clang` 使用 Clang。也可以用 `CC` 与 `CXX` 环境变量指定编译器，首次配置时生效。
+第二个参数选择编译器，`default` 使用平台默认编译器（Linux 是 GCC，macOS 是 Apple Clang，Windows 是 UCRT64 的 GCC），`clang` 使用 Clang，Windows 不支持 `clang`。也可以用 `CC` 与 `CXX` 环境变量指定编译器，首次配置时生效。
 
 支持矩阵：
 
 | 平台 | GCC | Clang | Zig |
 | --- | --- | --- | --- |
 | Linux | 支持 | 支持 | 不支持 |
-| Windows | 支持（UCRT64） | 支持（CLANG64） | 不支持 |
+| Windows | 支持（UCRT64） | 不支持 | 不支持 |
 | macOS | 不支持 | 支持（Apple Clang） | 不支持 |
 
-推荐组合：Linux 用 GCC，Windows 用 UCRT64 的 GCC 或 CLANG64 的 Clang，macOS 用 Apple Clang。
+推荐组合：Linux 用 GCC，Windows 用 UCRT64 的 GCC，macOS 用 Apple Clang。
 
-Zig 不在此列：`zig cc` 与 `zig c++` 的 mingw sysroot 使用 UCRT 头文件，其中的 `sec_api` 覆盖声明与上游 securec 自带的 `*_s` 实现冲突，编译 `third_party/bounds_checking_function` 时会报重复定义。要让 Zig 进入支持范围，需要先解决 securec 与 UCRT `sec_api` 的重叠。
+Windows 的 Clang 与 Zig 都不在支持范围：两者都用 libc++，而上游代码在 `src/common/base.cpp` 的 `Fopen` 里使用 `std::wstring_convert`，libc++ 已经移除该部件，编译直接失败。CLANG64 仓库的 libusb 虽可安装，编译仍然过不去，因此不从包管理器另找替代方案，也不把它写进支持矩阵。
 
-C 运行时一致性：UCRT64 与 CLANG64 都使用 UCRT 运行时，两套依赖可以分别用于对应的编译器，但同一份构建里只使用一个子系统的库，不要跨子系统混用同名静态库。
+C 运行时一致性：Windows 只用 UCRT64 一个子系统，依赖全部来自该子系统，不存在跨子系统混链。UCRT 的 `stdio.h` 自带 `fscanf_s` 等 `*_s` 系列的静态内联实现，与 `third_party/bounds_checking_function` 里的同名实现重复定义；配置阶段会探测当前 C 运行时是否已声明 `fscanf_s`，已声明时不再编译上游 securec 里对应的十七个文件，由 C 运行时提供实现。
 
 ### 产物路径
 
@@ -213,7 +211,6 @@ C 运行时一致性：UCRT64 与 CLANG64 都使用 UCRT 运行时，两套依�
 build/linux/bhdc
 build/linux-clang/bhdc
 build/windows/bhdc.exe
-build/windows-clang/bhdc.exe
 build/macos/bhdc
 ```
 
@@ -229,7 +226,7 @@ CMake 是唯一构建入口，Windows 的交叉编译用 `cmake/toolchains/mingw
 
 ### 持续集成与预编译包
 
-`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC 与 CLANG64 的 Clang）与 macOS（Apple Clang）上分别构建并运行测试，每个组合都产出压缩包。推送到 `master` 与标签时触发；推送标签时自动发布 Release，预编译包在仓库的 [Releases](https://github.com/hongweifei/BetterHDC/releases) 页面下载，不需要自己构建。
+`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC）与 macOS（Apple Clang）上分别构建并运行测试，每个组合都产出压缩包。推送到 `master` 与标签时触发；推送标签时自动发布 Release，预编译包在仓库的 [Releases](https://github.com/hongweifei/BetterHDC/releases) 页面下载，不需要自己构建。
 
 上游的 `BUILD.gn` 构建保持原样，供 OpenHarmony 整机集成使用。
 

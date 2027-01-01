@@ -83,8 +83,7 @@ case "$PLATFORM" in
     windows)
         case "$TOOLCHAIN" in
             default) preset=windows-mingw; compiler=x86_64-w64-mingw32-g++; packages=mingw-w64-ucrt-x86_64-gcc ;;
-            clang) preset=windows-mingw-clang; compiler=clang++; packages=mingw-w64-clang-x86_64-clang ;;
-            *) echo "usage: $0 windows [default|clang]" >&2; exit 2 ;;
+            *) echo "usage: $0 windows default" >&2; exit 2 ;;
         esac
         if [ -z "${MINGW_PREFIX:-}" ]; then
             echo "请在 MSYS2 的 UCRT64 或 CLANG64 终端里运行本脚本" >&2
@@ -109,10 +108,7 @@ case "$PLATFORM" in
             echo "  pacman -S --needed $prefix-libuv $prefix-openssl $prefix-libusb $prefix-lz4 $prefix-zlib" >&2
             exit 1
         fi
-        case "$preset" in
-            windows-mingw) outdir=windows ;;
-            windows-mingw-clang) outdir=windows-clang ;;
-        esac
+        outdir=windows
         make_args=()
         [ "$make_program" = "make" ] || make_args=("-DCMAKE_MAKE_PROGRAM=$(command -v "$make_program")")
         build "$preset" "build/$outdir/bhdc.exe" -DBHDC_DEPS_PREFIX="$MINGW_PREFIX" "${make_args[@]}"

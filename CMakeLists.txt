@@ -84,6 +84,30 @@ file(GLOB BHDC_SECUREC_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bounds_checking_function/src/*.c
 )
 
+# UCRT 自带 *_s 系列实现（stdio.h 里是静态内联包装），与上游 securec 的同名实现重复定义。
+# 探测当前 C 运行时是否已经声明 fscanf_s：声明了就不编译这些文件，由 C 运行时提供实现。
+include(CheckCSourceCompiles)
+check_c_source_compiles("
+#include <stdio.h>
+int fscanf_s(FILE *stream, const char *format, ...)
+{
+    (void)stream;
+    (void)format;
+    return 0;
+}
+int main(void)
+{
+    return 0;
+}" BHDC_SECUREC_CAN_DEFINE_FSCANF_S)
+if(NOT BHDC_SECUREC_CAN_DEFINE_FSCANF_S)
+    foreach(bhdc_crt_function fscanf_s fwscanf_s scanf_s sprintf_s sscanf_s swprintf_s swscanf_s
+                            vfscanf_s vfwscanf_s vscanf_s vsnprintf_s vsprintf_s vsscanf_s
+                            vswprintf_s vswscanf_s vwscanf_s wscanf_s)
+        list(REMOVE_ITEM BHDC_SECUREC_SOURCES
+            ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bounds_checking_function/src/${bhdc_crt_function}.c)
+    endforeach()
+endif()
+
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 set(BHDC_GENERATED_DIR ${CMAKE_CURRENT_BINARY_DIR}/gen)
 file(MAKE_DIRECTORY ${BHDC_GENERATED_DIR})
@@ -239,6 +263,19 @@ if(BHDC_BUILD_TESTS)
             target_link_libraries(bhdc-tests PRIVATE winpthread)
         endif()
         target_link_options(bhdc-tests PRIVATE -static -static-libgcc -static-libstdc++)
+    else()
+        # 依赖来自 pkg-config 时库目录不在系统默认路径上，macOS 的 Homebrew 尤其需要显式指定。
+        target_link_directories(bhdc-tests PRIVATE
+            ${LIBUV_LIBRARY_DIRS}
+            ${OPENSSL_LIBRARY_DIRS}
+            ${LIBUSB_LIBRARY_DIRS}
+            ${LZ4_LIBRARY_DIRS}
+        )
+        if(APPLE)
+            target_link_libraries(bhdc-tests PRIVATE "-framework CoreFoundation" "-framework IOKit")
+        else()
+            target_link_libraries(bhdc-tests PRIVATE rt)
+        endif()
     endif()
     add_test(NAME bhdc-tools COMMAND bhdc-tests)
 endif()

@@ -51,11 +51,6 @@ jobs:
             msystem: UCRT64
             prefix: mingw-w64-ucrt-x86_64
             compiler: mingw-w64-ucrt-x86_64-gcc
-          - toolchain: clang
-            directory: windows-clang
-            msystem: CLANG64
-            prefix: mingw-w64-clang-x86_64
-            compiler: mingw-w64-clang-x86_64-clang
     defaults:
       run:
         shell: msys2 {0}

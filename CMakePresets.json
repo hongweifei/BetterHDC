@@ -21,16 +21,6 @@
       }
     },
     {
-      "name": "windows-mingw-clang",
-      "displayName": "Windows MinGW-w64 with Clang",
-      "generator": "Unix Makefiles",
-      "binaryDir": "${sourceDir}/build/windows-clang",
-      "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-clang.cmake",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
-      }
-    },
-    {
       "name": "linux-clang",
       "displayName": "Linux host with Clang",
       "generator": "Unix Makefiles",
@@ -59,10 +49,6 @@
     {
       "name": "windows-mingw",
       "configurePreset": "windows-mingw"
-    },
-    {
-      "name": "windows-mingw-clang",
-      "configurePreset": "windows-mingw-clang"
     },
     {
       "name": "linux-clang",
