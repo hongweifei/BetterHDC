@@ -24,6 +24,7 @@
 #include "subserver/subserver_manager.h"
 
 #ifdef _WIN32
+#include <shellapi.h>
 #include <windows.h>
 #endif
 #ifdef __OHOS__
@@ -632,9 +633,27 @@ static void CheckSpawnSubParam(const std::string& commands)
 #endif
 }
 
+#ifdef _WIN32
+// Windows 的 main 收到的是 ANSI 代码页字节串，中文路径会变成问号。
+// 改成从 GetCommandLineW 取宽字符参数，转成 UTF-8 后交给原有逻辑。
+std::string WideToUtf8(const wchar_t *text)
+{
+    if (text == nullptr || *text == L'\0') {
+        return "";
+    }
+    int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 1) {
+        return "";
+    }
+    std::string result(static_cast<size_t>(size - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text, -1, &result[0], size, nullptr, nullptr);
+    return result;
+}
+#endif
+
 // hdc -l4 -m -s ip:port|hdc -l4 -m
 // hdc -l4 - s ip:port list targets
-int main(int argc, const char *argv[])
+static int RunMain(int argc, const char *argv[])
 {
     int betterExit = 0;
     if (Hdc::Better::TryRun(argc, argv, betterExit)) {
@@ -690,7 +709,7 @@ int main(int argc, const char *argv[])
 
         if (const char *unknownCommand = FindUnknownCommand(argc, argv)) {
             fprintf(stderr, "[失败] 未知命令：%s\n", unknownCommand);
-            fprintf(stderr, "[下一步] 使用 bhdc --help 查看已有命令\n");
+            fprintf(stderr, "[下一步] 使用 bhdc help 查看已有命令\n");
             return 2;
         }
         CheckSpawnSubParam(commands);
@@ -701,5 +720,34 @@ int main(int argc, const char *argv[])
     WRITE_LOG(LOG_DEBUG, "!!!!!!!!!Main finish main");
     Hdc::Base::RemoveLogCache();
     return 0;
+}
+
+int main(int argc, const char *argv[])
+{
+#ifdef _WIN32
+    int wideArgc = 0;
+    wchar_t **wideArgv = CommandLineToArgvW(GetCommandLineW(), &wideArgc);
+    if (wideArgv == nullptr || wideArgc <= 0) {
+        if (wideArgv != nullptr) {
+            LocalFree(wideArgv);
+        }
+        return RunMain(argc, argv);
+    }
+    std::vector<std::string> utf8Arguments;
+    utf8Arguments.reserve(static_cast<size_t>(wideArgc));
+    for (int i = 0; i < wideArgc; ++i) {
+        utf8Arguments.push_back(WideToUtf8(wideArgv[i]));
+    }
+    LocalFree(wideArgv);
+    std::vector<const char *> pointers;
+    pointers.reserve(utf8Arguments.size());
+    for (const auto &argument : utf8Arguments) {
+        pointers.push_back(argument.c_str());
+    }
+    int exitCode = RunMain(static_cast<int>(pointers.size()), pointers.data());
+    return exitCode;
+#else
+    return RunMain(argc, argv);
+#endif
 }
 #endif  // no UNIT_TEST

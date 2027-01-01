@@ -1,4 +1,5 @@
 #include "commands.h"
+#include "help.h"
 
 #include "agc.h"
 #include "auth.h"
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <tuple>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -34,6 +36,24 @@ namespace Better {
 namespace {
 
 constexpr int SchemaVersion = 1;
+
+#ifndef BHDC_VERSION
+#define BHDC_VERSION "0.0.0"
+#endif
+#ifndef BHDC_TARGET
+#define BHDC_TARGET "unknown"
+#endif
+
+// 版本号来自 CMake 的 project()，构建目标是平台-架构-编译器。
+std::string VersionLine()
+{
+    return std::string("bhdc ") + BHDC_VERSION;
+}
+
+std::string TargetLine()
+{
+    return std::string("target ") + BHDC_TARGET;
+}
 
 struct Options {
     bool json = false;
@@ -88,12 +108,26 @@ public:
     {
         if (json) {
             JsonValue root = value;
+            if (!root.Has("version")) {
+                root["version"] = JsonValue(BHDC_VERSION);
+            }
             if (!commands.empty()) {
                 JsonValue list = JsonValue::Array();
                 for (const auto &command : commands) {
                     list.MutableArray().push_back(JsonValue(command));
                 }
                 root["commands"] = list;
+            }
+            if (!errors.empty()) {
+                JsonValue list = JsonValue::Array();
+                for (const auto &item : errors) {
+                    JsonValue entry = JsonValue::Object();
+                    entry["code"] = JsonValue(std::get<0>(item));
+                    entry["reason"] = JsonValue(std::get<1>(item));
+                    entry["fix"] = JsonValue(std::get<2>(item));
+                    list.MutableArray().push_back(entry);
+                }
+                root["errors"] = list;
             }
             std::cout << root.Dump() << std::endl;
         }
@@ -106,14 +140,36 @@ public:
         }
     }
 
-    void Failure(const std::string &message, const std::string &action = "")
+    void SetDefaultCode(const std::string &value) { defaultCode = value; }
+
+    // 命令部分成功时记录失败项，JSON 里与错误码一起给出。
+    void AddError(const std::string &code, const std::string &reason, const std::string &fix)
     {
+        errors.push_back(std::make_tuple(code, reason, fix));
+    }
+
+    void Failure(const std::string &message, const std::string &action = "",
+                 const std::string &code = "")
+    {
+        std::string resolved = code.empty() ? defaultCode : code;
+        // 提示重新登录的失败统一归到 login-required，调用方不必再猜错误码。
+        if (resolved != "login-required" && message.find("请执行 bhdc login") != std::string::npos) {
+            resolved = "login-required";
+        }
         if (json) {
             JsonValue root = JsonValue::Object();
             root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
             root["ok"] = JsonValue(false);
+            root["version"] = JsonValue(BHDC_VERSION);
             root["error"] = JsonValue(message);
             root["action"] = JsonValue(action);
+            JsonValue errors = JsonValue::Array();
+            JsonValue item = JsonValue::Object();
+            item["code"] = JsonValue(resolved);
+            item["reason"] = JsonValue(message);
+            item["fix"] = JsonValue(action);
+            errors.MutableArray().push_back(item);
+            root["errors"] = errors;
             if (!commands.empty()) {
                 JsonValue list = JsonValue::Array();
                 for (const auto &command : commands) {
@@ -127,6 +183,9 @@ public:
             if (!action.empty()) {
                 std::cerr << "[下一步] " << action << std::endl;
             }
+            if (resolved != "internal") {
+                std::cerr << "[错误码] " << resolved << std::endl;
+            }
         }
     }
 
@@ -134,7 +193,9 @@ public:
 
 private:
     bool json;
+    std::string defaultCode = "internal";
     std::vector<std::string> commands;
+    std::vector<std::tuple<std::string, std::string, std::string>> errors;
 };
 
 std::string ExecutablePath(const char *argv0)
@@ -170,17 +231,17 @@ std::string RandomHex(size_t bytes)
 
 std::string Stem(const std::string &path)
 {
-    return std::filesystem::path(path).stem().string();
+    return Utf8Path(path).stem().string();
 }
 
 std::string Extension(const std::string &path)
 {
-    return std::filesystem::path(path).extension().string();
+    return Utf8Path(path).extension().string();
 }
 
 std::string ReadAll(const std::string &path, bool &ok)
 {
-    std::ifstream stream(path, std::ios::binary);
+    std::ifstream stream(Utf8Path(path), std::ios::binary);
     if (!stream) {
         ok = false;
         return "";
@@ -194,7 +255,7 @@ std::string ReadAll(const std::string &path, bool &ok)
 bool FileExists(const std::string &path)
 {
     std::error_code code;
-    return std::filesystem::is_regular_file(path, code);
+    return std::filesystem::is_regular_file(Utf8Path(path), code);
 }
 
 bool ParseOptions(int argc, const char **argv, Options &options, std::string &error)
@@ -562,7 +623,7 @@ bool EnsureCertificate(const Options &options, const ToolPaths &tools, const Cre
         return true;
     }
     if (!authenticated) {
-        output.Failure("尚未登录", "请先执行 bhdc login");
+        output.Failure("尚未登录", "请先执行 bhdc login", "login-required");
         exitCode = 1;
         return false;
     }
@@ -576,7 +637,10 @@ bool EnsureCertificate(const Options &options, const ToolPaths &tools, const Cre
     CertInfo cert;
     std::string certName = "bhdc-" + teamId + "-" + RandomHex(4);
     if (!ApplyCert(credentials, teamId, csr, certName, cert, error)) {
-        output.Failure(error, "请检查网络、账号的调试证书权限与 AGC 配额后重试");
+        const bool quota = error.find("已达上限") != std::string::npos;
+        output.Failure(error, quota ? "用 bhdc cert list 查看后在 AGC 删除不再使用的调试证书"
+                                   : "请检查网络、账号的调试证书权限与 AGC 配额后重试",
+                       quota ? "certificate-quota" : "agc");
         exitCode = 1;
         return false;
     }
@@ -667,7 +731,7 @@ bool EnsureProfile(const Options &options, const ToolPaths &tools, const Credent
     DeviceInfo device;
     std::string deviceName = "bhdc-" + ShortUdid(udid);
     if (!EnsureDevice(credentials, teamId, udid, deviceName, device, error)) {
-        output.Failure(error, "请在 AGC 设备列表检查设备配额后重试");
+        output.Failure(error, "请在 AGC 设备列表检查设备配额后重试", "agc");
         exitCode = 1;
         return false;
     }
@@ -742,7 +806,7 @@ bool ApplySigning(const Options &options, const std::string &bundleName, const s
             return false;
         }
         if (credentials.site != "CN") {
-            output.Failure("当前版本只支持中国区账号", "请使用中国区华为账号登录");
+            output.Failure("当前版本只支持中国区账号", "请使用中国区华为账号登录", "unsupported");
             exitCode = 1;
             return false;
         }
@@ -804,6 +868,7 @@ bool AskRisk(const Options &options, Output &output, bool &accepted, std::string
 
 bool Login(const Options &options, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("login-required");
     std::string error;
     bool accepted = false;
     if (!AskRisk(options, output, accepted, error)) {
@@ -879,8 +944,30 @@ bool Login(const Options &options, Output &output, int &exitCode)
     return true;
 }
 
+// 需要确认的动作：交互终端上询问，非交互环境下直接失败，不等待输入。
+enum class Confirmation { Proceeded, Declined, NoTerminal };
+
+Confirmation ConfirmAction(const std::string &question)
+{
+#ifdef _WIN32
+    bool terminal = _isatty(_fileno(stdin)) != 0;
+#else
+    bool terminal = isatty(STDIN_FILENO) != 0;
+#endif
+    if (!terminal) {
+        return Confirmation::NoTerminal;
+    }
+    std::cerr << question << " [y/N] ";
+    std::string answer;
+    std::getline(std::cin, answer);
+    std::transform(answer.begin(), answer.end(), answer.begin(),
+                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    return (answer == "y" || answer == "yes") ? Confirmation::Proceeded : Confirmation::Declined;
+}
+
 bool Logout(const Options &options, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("io");
     std::string error;
     StatePaths paths = GetStatePaths();
     if (options.dryRun) {
@@ -894,6 +981,19 @@ bool Logout(const Options &options, Output &output, int &exitCode)
         output.Success(root);
         exitCode = 0;
         return true;
+    }
+    if (!options.yes) {
+        Confirmation confirmation = ConfirmAction("确认删除本机登录凭据？");
+        if (confirmation == Confirmation::NoTerminal) {
+            output.Failure("需要确认但没有交互终端", "在命令后加 --yes 重新执行", "confirmation-required");
+            exitCode = 1;
+            return true;
+        }
+        if (confirmation == Confirmation::Declined) {
+            output.Failure("已取消退出登录", "确认后请追加 --yes 重新执行", "usage");
+            exitCode = 1;
+            return true;
+        }
     }
     bool hadCredentials = HasCredentials();
     if (!DeleteCredentials(error)) {
@@ -918,7 +1018,7 @@ bool DeviceUdid(const Options &options, const std::string &self, Output &output,
     std::string udid;
     std::string error;
     if (!ReadDeviceUdid(self, options, output, udid, error)) {
-        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试");
+        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试", "device-not-found");
         exitCode = 1;
         return true;
     }
@@ -938,19 +1038,20 @@ bool DeviceUdid(const Options &options, const std::string &self, Output &output,
 
 bool CertApply(const Options &options, const std::string &self, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("agc");
     std::string error;
     std::string bundle = options.bundle;
     if (bundle.empty() && options.positional.size() > 1) {
         bundle = options.positional[1];
     }
     if (bundle.empty()) {
-        output.Failure("缺少包名", "用法：bhdc cert apply --bundle <包名>");
+        output.Failure("缺少包名", "用法：bhdc cert apply --bundle <包名>", "usage");
         exitCode = 2;
         return true;
     }
     std::string udid;
     if (!ReadDeviceUdid(self, options, output, udid, error)) {
-        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试");
+        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试", "device-not-found");
         exitCode = 1;
         return true;
     }
@@ -1005,15 +1106,6 @@ std::string ShowRegisteredAt(const DeviceInfo &device)
     return ShowEpoch(AgcEpoch(device.createTime));
 }
 
-bool ConfirmAction(const std::string &question)
-{
-    std::cerr << question << " [y/N] ";
-    std::string answer;
-    std::getline(std::cin, answer);
-    std::transform(answer.begin(), answer.end(), answer.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return answer == "y" || answer == "yes";
-}
 
 // 账号相关命令的前置检查：登录状态与中国区账号。
 bool LoadAccount(Output &output, Credentials &credentials, int &exitCode)
@@ -1025,7 +1117,7 @@ bool LoadAccount(Output &output, Credentials &credentials, int &exitCode)
         return false;
     }
     if (credentials.site != "CN") {
-        output.Failure("当前版本只支持中国区账号", "请使用中国区华为账号登录");
+        output.Failure("当前版本只支持中国区账号", "请使用中国区华为账号登录", "unsupported");
         exitCode = 1;
         return false;
     }
@@ -1047,6 +1139,7 @@ std::string ExpiryStatus(long long notAfterEpoch, long long now, bool &expired, 
 
 bool CertList(const Options &options, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("agc");
     std::string error;
     std::vector<Certificate> certificates;
     std::vector<Profile> profiles;
@@ -1123,12 +1216,15 @@ bool CertList(const Options &options, Output &output, int &exitCode)
         std::string accountError;
         if (!LoadStoredCredentials(credentials, accountError)) {
             output.Text("账号证书：" + accountError);
+            output.AddError("login-required", accountError, "bhdc login");
             accountFailed = true;
         } else if (credentials.site != "CN") {
             output.Text("账号证书：当前版本只支持中国区账号");
+            output.AddError("unsupported", "当前版本只支持中国区账号", "使用中国区华为账号登录");
             accountFailed = true;
         } else if (!GetTeams(credentials, teams, accountError)) {
             output.Text("账号证书：" + accountError);
+            output.AddError("agc", accountError, "bhdc doctor 查看体检结果");
             accountFailed = true;
         }
         for (const auto &team : teams) {
@@ -1190,9 +1286,10 @@ bool CertList(const Options &options, Output &output, int &exitCode)
 
 bool Sign(const Options &options, const std::string &self, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("signing");
     std::string error;
     if (options.hap.empty()) {
-        output.Failure("缺少 HAP 路径", "用法：bhdc sign <hap> [--out <路径>]");
+        output.Failure("缺少 HAP 路径", "用法：bhdc sign <hap> [--out <路径>]", "usage");
         exitCode = 2;
         return true;
     }
@@ -1255,8 +1352,8 @@ bool Sign(const Options &options, const std::string &self, Output &output, int &
         outputPath = state.outputDir + "/" + Stem(options.hap) + "-signed.hap";
     }
     std::error_code code;
-    if (std::filesystem::exists(outputPath, code) &&
-        std::filesystem::equivalent(options.hap, outputPath, code)) {
+    if (std::filesystem::exists(Utf8Path(outputPath), code) &&
+        std::filesystem::equivalent(Utf8Path(options.hap), Utf8Path(outputPath), code)) {
         output.Failure("签名输出不能覆盖原始 HAP", "请用 --out 指定新的输出路径");
         exitCode = 1;
         return true;
@@ -1294,6 +1391,7 @@ bool Sign(const Options &options, const std::string &self, Output &output, int &
 
 bool CertDelete(const Options &options, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("agc");
     std::string error;
     std::string certId = options.positional.size() > 1 ? options.positional[1] : "";
     if (certId.empty()) {
@@ -1333,10 +1431,18 @@ bool CertDelete(const Options &options, Output &output, int &exitCode)
         output.Info("即将删除团队 " + teamId + " 的调试证书 " + target->name + "（颁发 " +
                     ShowEpoch(AgcEpoch(target->createTime)) + "，到期 " + ShowEpoch(AgcEpoch(target->expireTime)) +
                     "）。");
-        if (!options.yes && (options.json || !ConfirmAction("确认删除该调试证书？"))) {
-            output.Failure("已取消删除", "确认后请追加 --yes 重新执行");
-            exitCode = 1;
-            return true;
+        if (!options.yes) {
+            Confirmation confirmation = ConfirmAction("确认删除该调试证书？");
+            if (confirmation == Confirmation::NoTerminal) {
+                output.Failure("需要确认但没有交互终端", "在命令后加 --yes 重新执行", "confirmation-required");
+                exitCode = 1;
+                return true;
+            }
+            if (confirmation == Confirmation::Declined) {
+                output.Failure("已取消删除", "确认后请追加 --yes 重新执行", "usage");
+                exitCode = 1;
+                return true;
+            }
         }
         if (!DeleteCert(credentials, teamId, target->id, error)) {
             output.Failure(error, "请检查账号的调试证书权限后重试");
@@ -1354,7 +1460,7 @@ bool CertDelete(const Options &options, Output &output, int &exitCode)
                     continue;
                 }
                 std::error_code code;
-                std::filesystem::remove_all(GetCertificatePaths(local).directory, code);
+                std::filesystem::remove_all(Utf8Path(GetCertificatePaths(local).directory), code);
                 removed = local.certName;
                 for (const auto &profile : profiles) {
                     if (profile.teamId == teamId) {
@@ -1455,6 +1561,7 @@ std::string FindRegisteredTeam(const std::vector<AccountTeam> &accountTeams, con
 
 bool DeviceList(const Options &options, const std::string &self, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("agc");
     std::string error;
     std::vector<TargetEntry> targets;
     if (options.dryRun) {
@@ -1480,10 +1587,13 @@ bool DeviceList(const Options &options, const std::string &self, Output &output,
     bool accountReady = false;
     if (!LoadStoredCredentials(credentials, accountError)) {
         accountMessage = accountError;
+        output.AddError("login-required", accountError, "bhdc login");
     } else if (credentials.site != "CN") {
         accountMessage = "当前版本只支持中国区账号";
+        output.AddError("unsupported", "当前版本只支持中国区账号", "使用中国区华为账号登录");
     } else if (!ReadAccountTeams(credentials, accountTeams, accountError)) {
         accountMessage = accountError;
+        output.AddError("agc", accountError, "bhdc doctor 查看体检结果");
     } else {
         accountReady = true;
     }
@@ -1557,10 +1667,11 @@ bool DeviceList(const Options &options, const std::string &self, Output &output,
 
 bool DeviceRegister(const Options &options, const std::string &self, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("agc");
     std::string error;
     std::string udid;
     if (!options.dryRun && !ReadDeviceUdid(self, options, output, udid, error)) {
-        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试");
+        output.Failure(error, "请确认设备已连接、已解锁并允许 USB 调试", "device-not-found");
         exitCode = 1;
         return true;
     }
@@ -1951,6 +2062,7 @@ bool OrderPackages(const Options &options, std::vector<PackagePlan> &plans, std:
 
 bool InstallAutoSign(const Options &options, const std::string &self, Output &output, int &exitCode)
 {
+    output.SetDefaultCode("install");
     std::string error;
     std::vector<PackagePlan> plans;
     if (!OrderPackages(options, plans, error)) {
@@ -2083,6 +2195,12 @@ bool TryRun(int argc, const char **argv, int &exitCode)
         return false;
     }
     std::string command = argv[1];
+    if (command == "--version") {
+        std::cout << VersionLine() << std::endl;
+        std::cout << TargetLine() << std::endl;
+        exitCode = 0;
+        return true;
+    }
     bool autoSign = false;
     if (command == "install") {
         for (int i = 2; i < argc; ++i) {
@@ -2094,16 +2212,22 @@ bool TryRun(int argc, const char **argv, int &exitCode)
         if (!autoSign) {
             return false;
         }
-    } else if (command != "login" && command != "logout" && command != "device" && command != "cert" &&
-               command != "sign" && command != "doctor") {
+    } else if (command != "help" && command != "login" && command != "logout" && command != "device" &&
+               command != "cert" && command != "sign" && command != "doctor") {
         return false;
     }
 
     Options options;
     std::string error;
     if (!ParseOptions(argc, argv, options, error)) {
-        Output output(false);
-        output.Failure(error);
+        bool jsonRequested = false;
+        for (int i = 2; i < argc; ++i) {
+            if (std::string(argv[i]) == "--json") {
+                jsonRequested = true;
+            }
+        }
+        Output output(jsonRequested);
+        output.Failure(error, "bhdc help --json 查看命令与参数", "usage");
         exitCode = 2;
         return true;
     }
@@ -2117,26 +2241,24 @@ bool TryRun(int argc, const char **argv, int &exitCode)
     }
     Output output(options.json);
     std::string self = ExecutablePath(argv[0]);
-    if (options.help) {
-        output.Info("用法：");
-        if (command == "login") {
-            output.Info("  bhdc login [--yes] [--json] [--dry-run]");
-        } else if (command == "logout") {
-            output.Info("  bhdc logout [--json] [--dry-run]");
-        } else if (command == "device") {
-            output.Info("  bhdc device udid [--target <设备>] [--json] [--dry-run]");
-            output.Info("  bhdc device list [--target <设备>] [--json] [--dry-run]");
-            output.Info("  bhdc device register [--target <设备>] [--team <团队ID>] [--json] [--dry-run]");
-        } else if (command == "cert") {
-            output.Info("  bhdc cert apply --bundle <包名> [--force] [--team <团队ID>] [--target <设备>] [--json] [--dry-run]");
-            output.Info("  bhdc cert list [--team <团队ID>] [--json] [--dry-run]");
-            output.Info("  bhdc cert delete <证书ID> [--team <团队ID>] [--yes] [--json] [--dry-run]");
-        } else if (command == "sign") {
-            output.Info("  bhdc sign <hap> [--out <路径>] [--bundle <包名>] [--target <设备>] [--json] [--dry-run]");
-        } else if (command == "install") {
-            output.Info("  bhdc install --auto-sign <hap> [hap ...] [--bundle <包名>] [--target <设备>] [--json] [--dry-run]");
-        } else if (command == "doctor") {
-            output.Info("  bhdc doctor [<hap>] [--target <设备>] [--json]");
+    if (command == "help" || options.help) {
+        std::string key = command;
+        if (command == "device" || command == "cert") {
+            key = options.positional.empty() ? command : command + " " + options.positional.front();
+        }
+        if (command == "install") {
+            key = "install --auto-sign";
+        }
+        const SpecCommand *spec = FindCommand(key);
+        if (spec == nullptr) {
+            spec = FindCommand(command);
+        }
+        if (options.json) {
+            output.Success(RenderSchema());
+        } else if (spec != nullptr && command != "help") {
+            std::cout << RenderCommandHelp(*spec);
+        } else {
+            std::cout << RenderCommandList();
         }
         exitCode = 0;
         return true;

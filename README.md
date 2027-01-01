@@ -128,11 +128,12 @@ bhdc doctor app.hap --json
 
 ### JSON 输出
 
-所有新增命令的 `--json` 输出包含 `schema` 与 `ok` 字段。成功示例：
+所有新增命令的 `--json` 输出顶层固定包含 `schema`、`version` 与 `ok`。成功示例：
 
 ```json
 {
   "schema": 1,
+  "version": "0.1.0",
   "ok": true,
   "bundleName": "com.example.app",
   "udid": "0123456789ABCDEF",
@@ -146,11 +147,23 @@ bhdc doctor app.hap --json
 ```json
 {
   "schema": 1,
+  "version": "0.1.0",
   "ok": false,
   "error": "签名材料已过期或文件不完整",
-  "action": "请执行 bhdc cert apply --bundle com.example.app"
+  "action": "请执行 bhdc cert apply --bundle com.example.app",
+  "errors": [
+    {
+      "code": "signing",
+      "reason": "签名材料已过期或文件不完整",
+      "fix": "请执行 bhdc cert apply --bundle com.example.app"
+    }
+  ]
 }
 ```
+
+`errors` 数组的元素由稳定错误码 `code`、中文原因 `reason` 与可直接执行的修复命令 `fix` 组成，失败路径与成功路径都输出合法 JSON，不混入自由文本。完整错误码表见 `docs/commands.md`。
+
+`bhdc help --json` 输出命令清单本身：每个命令的用途、用法、位置参数、选项、`--json` 字段、退出码，以及全部错误码。清单由命令定义表生成，与 `--help` 文本同源。
 
 预演模式下增加 `dryRun: true` 与 `commands` 数组。
 
@@ -167,6 +180,48 @@ bhdc doctor app.hap --json
 - `doctor`：`checks` 数组，元素包含 `name`、`status`、`detail` 与 `fix`。
 
 账号接口排查：设置 `BHDC_DEBUG_AGC=1` 会输出 AppGallery Connect 的原始响应，便于确认接口字段变化。
+
+## 下载与使用
+
+发布页在仓库的 [Releases](https://github.com/hongweifei/BetterHDC/releases)。按平台下载对应压缩包，解压后直接运行，不需要安装 HarmonyOS SDK、JDK 或 MSYS2：
+
+```bash
+tar xzf bhdc-0.1.0-linux-x86_64.tar.gz
+./bhdc-0.1.0-linux-x86_64/bhdc --version
+```
+
+Windows 包解压后得到 `bhdc.exe`，macOS 包内附带所需的动态库，放在可执行文件同级的 `lib/` 下。三个平台的包都是自包含的：Windows 只依赖系统 DLL，Linux 全静态链接，macOS 的依赖改为相对路径。
+
+校验下载文件：
+
+```bash
+sha256sum -c sha256sums.txt
+```
+
+签名与安装仍需要 JDK 17 或更高版本，以及 HarmonyOS SDK 中的 `hap-sign-tool.jar`；只查询设备、看体检结果时不需要。
+
+## 非 ASCII 路径与中文
+
+命令行参数、文件路径、输出与 JSON 全部按 UTF-8 处理：
+
+- Windows 上从 `GetCommandLineW` 取宽字符参数再转成 UTF-8，系统代码页不是中文时也不会把中文参数变成问号。
+- 打开、创建、删除、重命名文件时走宽字符接口，输出目录、材料目录、凭据文件与临时文件在中文路径下正常工作。
+- 控制台输出使用 UTF-8，代码页 936 与 65001 都不乱码；重定向到文件时写出的就是 UTF-8 字节。
+- JSON 里的设备名称、包名与路径原样输出 UTF-8，控制字符按 JSON 规范转义。
+- 设备端的 `file send`、`file recv` 与 `shell` 使用 UTF-8 路径与参数。
+
+已知限制：设备端路径能否显示为中文取决于设备文件系统与 `bm`/`shell` 的显示环境，本工具只负责按 UTF-8 传输字节。
+
+## 面向自动化调用
+
+完整规范在 [docs/commands.md](docs/commands.md)，包含一条串起登录、体检、申请证书、签名与安装的调用示例、每个命令的 `--json` 字段表、退出码与错误码表。
+
+要点：
+
+- 每个命令都支持 `--json` 与 `--dry-run`，预演输出的结构与真实执行一致，只有 `dryRun` 为真。
+- 需要确认的动作（`logout`、`cert delete`、`login`）提供 `--yes`；没有交互终端时不会等待输入，直接以 `confirmation-required` 失败并提示加 `--yes`。
+- 退出码只有三种：`0` 成功、`1` 业务失败、`2` 命令或参数不合法。业务失败的稳定原因在 JSON 的 `errors` 里。
+- 需要人参与的只有 `login`：它会在浏览器里打开华为账号授权页，其余命令都可以无人值守执行。
 
 ## 构建
 
