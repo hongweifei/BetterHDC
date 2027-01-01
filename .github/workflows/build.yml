@@ -12,8 +12,9 @@ on:
 jobs:
   linux:
     name: Linux / ${{ matrix.toolchain }}
-    # 在最早的受支持发行版上构建，产物对 glibc 的要求最低。
-    runs-on: ubuntu-20.04
+    # 在受支持的较老发行版容器里构建，产物对 glibc 的要求更低。
+    runs-on: ubuntu-latest
+    container: ubuntu:20.04
     strategy:
       fail-fast: false
       matrix:
@@ -28,8 +29,8 @@ jobs:
           fetch-depth: 0
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential clang cmake pkg-config \
+          apt-get update
+          apt-get install -y build-essential clang cmake pkg-config git \
             libuv1-dev libssl-dev libusb-1.0-0-dev liblz4-dev zlib1g-dev python3 curl
       - name: Build
         run: bash scripts/build.sh linux ${{ matrix.toolchain }}
