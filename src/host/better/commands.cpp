@@ -1118,7 +1118,7 @@ bool CertList(const Options &options, Output &output, int &exitCode)
                 continue;
             }
             int used = static_cast<int>(accountCerts.size());
-            int remaining = DebugCertificateLimit - used;
+            int remaining = std::max(0, DebugCertificateLimit - used);
             output.Text("账号调试证书（团队 " + team.id + " " + team.name + "）：名额 " +
                         std::to_string(DebugCertificateLimit) + " 张，已用 " + std::to_string(used) + " 张，剩余 " +
                         std::to_string(remaining) + " 张");
@@ -1504,7 +1504,7 @@ bool DeviceList(const Options &options, const std::string &self, Output &output,
         int used = static_cast<int>(entry.devices.size());
         output.Text("账号设备（团队 " + entry.team.id + " " + entry.team.name + "）：名额 " +
                     std::to_string(DeviceLimit) + " 台，已登记 " + std::to_string(used) + " 台，剩余 " +
-                    std::to_string(DeviceLimit - used) + " 台");
+                    std::to_string(std::max(0, DeviceLimit - used)) + " 台");
         JsonValue deviceItems = JsonValue::Array();
         for (const auto &device : entry.devices) {
             output.Text("  " + ShortUdid(device.udid) + "  " + device.name + "  登记时间 " +
@@ -1677,7 +1677,7 @@ bool Doctor(const Options &options, const std::string &self, Output &output, int
                 used += static_cast<int>(certs.size());
             }
         }
-        int remaining = DebugCertificateLimit - used;
+        int remaining = std::max(0, DebugCertificateLimit - used);
         if (remaining <= 0) {
             add("调试证书名额", "fail",
                 "名额已用满：已用 " + std::to_string(used) + " 张，上限 " + std::to_string(DebugCertificateLimit) + " 张",
