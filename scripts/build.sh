@@ -28,7 +28,7 @@ require() {
     [ "$missing" -eq 0 ]
 }
 
-# MSYS2 子系统名到依赖包前缀：UCRT64 与 CLANG64 有独立仓库，MINGW64 的包名不带中缀。
+# MSYS2 子系统名到依赖包前缀：UCRT64 用 ucrt 中缀，MINGW64 的包名不带中缀。
 package_prefix() {
     case "${MSYSTEM:-UCRT64}" in
         UCRT64) echo mingw-w64-ucrt-x86_64 ;;
@@ -86,7 +86,7 @@ case "$PLATFORM" in
             *) echo "usage: $0 windows default" >&2; exit 2 ;;
         esac
         if [ -z "${MINGW_PREFIX:-}" ]; then
-            echo "请在 MSYS2 的 UCRT64 或 CLANG64 终端里运行本脚本" >&2
+            echo "请在 MSYS2 的 UCRT64 终端里运行本脚本" >&2
             exit 1
         fi
         # 依赖包名跟随所在子系统：UCRT64 用 mingw-w64-ucrt-x86_64-*，CLANG64 用 mingw-w64-clang-x86_64-*。
