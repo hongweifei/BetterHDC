@@ -403,7 +403,12 @@ bool ListDevices(const Credentials &credentials, const std::string &teamId, std:
             itemInfo.id = FirstString(item, {"id", "deviceId"});
             itemInfo.name = FirstString(item, {"deviceName", "name"});
             itemInfo.udid = NormalizeUdid(FirstString(item, {"udid", "deviceUdid"}));
-            itemInfo.createTime = LongValue(item, "createTime");
+            const JsonValue &created = item.Get("createTime");
+            if (created.GetType() == JsonValue::Type::Number) {
+                itemInfo.createTime = static_cast<long long>(created.AsNumber());
+            } else if (created.IsString()) {
+                itemInfo.registeredAt = created.AsString();
+            }
             if (!itemInfo.id.empty()) {
                 devices.push_back(itemInfo);
             }

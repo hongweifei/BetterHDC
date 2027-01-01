@@ -18,6 +18,8 @@ struct DeviceInfo {
     std::string id;
     std::string name;
     std::string udid;
+    // AGC 的 createTime 在设备接口里是 "YYYY-MM-DD HH:MM:SS.mmm" 字符串，在证书接口里是毫秒时间戳。
+    std::string registeredAt;
     long long createTime = 0;
 };
 

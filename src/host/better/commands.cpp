@@ -983,10 +983,20 @@ std::string ShowEpoch(long long epoch)
     return epoch > 0 ? EpochToIso8601(epoch) : "未知";
 }
 
+
 // AGC 返回的时间字段是毫秒时间戳。
 long long AgcEpoch(long long value)
 {
     return value > 100000000000LL ? value / 1000 : value;
+}
+
+// 设备登记时间优先用 AGC 返回的日期字符串，其次是毫秒时间戳。
+std::string ShowRegisteredAt(const DeviceInfo &device)
+{
+    if (!device.registeredAt.empty()) {
+        return device.registeredAt.size() > 19 ? device.registeredAt.substr(0, 19) : device.registeredAt;
+    }
+    return ShowEpoch(AgcEpoch(device.createTime));
 }
 
 bool ConfirmAction(const std::string &question)
@@ -1508,12 +1518,12 @@ bool DeviceList(const Options &options, const std::string &self, Output &output,
         JsonValue deviceItems = JsonValue::Array();
         for (const auto &device : entry.devices) {
             output.Text("  " + ShortUdid(device.udid) + "  " + device.name + "  登记时间 " +
-                        ShowEpoch(AgcEpoch(device.createTime)));
+                        ShowRegisteredAt(device));
             JsonValue item = JsonValue::Object();
             item["udid"] = JsonValue(device.udid);
             item["id"] = JsonValue(device.id);
             item["name"] = JsonValue(device.name);
-            item["registeredAt"] = JsonValue(ShowEpoch(AgcEpoch(device.createTime)));
+            item["registeredAt"] = JsonValue(ShowRegisteredAt(device));
             deviceItems.MutableArray().push_back(item);
         }
         JsonValue teamItem = JsonValue::Object();
@@ -1576,7 +1586,7 @@ bool DeviceRegister(const Options &options, const std::string &self, Output &out
         if (device.udid == NormalizeUdid(udid)) {
             registered = true;
             output.Text("设备已登记到团队 " + teamId + "（" + device.name + "，登记时间 " +
-                        ShowEpoch(AgcEpoch(device.createTime)) + "），不重复占用名额。");
+                        ShowRegisteredAt(device) + "），不重复占用名额。");
             JsonValue root = JsonValue::Object();
             root["schema"] = JsonValue(static_cast<double>(SchemaVersion));
             root["ok"] = JsonValue(true);
@@ -1733,7 +1743,7 @@ bool Doctor(const Options &options, const std::string &self, Output &output, int
                     for (const auto &device : entry.devices) {
                         if (device.udid == NormalizeUdid(udid)) {
                             registeredTeam = entry.team.id;
-                            registeredAt = ShowEpoch(AgcEpoch(device.createTime));
+                            registeredAt = ShowRegisteredAt(device);
                         }
                     }
                 }
