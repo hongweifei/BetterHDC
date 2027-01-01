@@ -522,7 +522,26 @@ std::string CertificateUnusableReason(const Certificate &certificate)
     return "已于 " + ShowTime(certificate.notAfter) + " 过期";
 }
 
-bool SelectTeam(const Credentials &credentials, const Options &options, std::string &teamId, std::string &error)
+// 本地已有该应用的签名材料时，材料所在的团队就是目标团队，多团队账号不必每次指定 --team。
+std::string LocalTeamHint(const std::string &bundleName, const std::string &udid)
+{
+    std::string error;
+    std::vector<Profile> profiles;
+    if (LoadProfiles(profiles, error)) {
+        const Profile *profile = FindProfile(profiles, bundleName, udid);
+        if (profile != nullptr && !profile->teamId.empty()) {
+            return profile->teamId;
+        }
+    }
+    std::vector<Certificate> certificates;
+    if (LoadCertificates(certificates, error) && certificates.size() == 1) {
+        return certificates.front().teamId;
+    }
+    return std::string();
+}
+
+bool SelectTeam(const Credentials &credentials, const Options &options, const std::string &hint,
+                std::string &teamId, std::string &error)
 {
     std::vector<TeamInfo> teams;
     if (!GetTeams(credentials, teams, error)) {
@@ -546,6 +565,10 @@ bool SelectTeam(const Credentials &credentials, const Options &options, std::str
     }
     if (!credentials.teamId.empty() && findTeam(credentials.teamId) != nullptr) {
         teamId = credentials.teamId;
+        return true;
+    }
+    if (!hint.empty() && findTeam(hint) != nullptr) {
+        teamId = hint;
         return true;
     }
     if (teams.size() == 1) {
@@ -795,6 +818,7 @@ bool ApplySigning(const Options &options, const std::string &bundleName, const s
     }
     Credentials credentials;
     std::string teamId = options.team;
+    const std::string hint = LocalTeamHint(bundleName, udid);
     if (options.dryRun) {
         if (!HasCredentials()) {
             output.Command("bhdc login");
@@ -810,7 +834,7 @@ bool ApplySigning(const Options &options, const std::string &bundleName, const s
             exitCode = 1;
             return false;
         }
-        if (!SelectTeam(credentials, options, teamId, error)) {
+        if (!SelectTeam(credentials, options, hint, teamId, error)) {
             output.Failure(error);
             exitCode = 1;
             return false;
@@ -1405,7 +1429,8 @@ bool CertDelete(const Options &options, Output &output, int &exitCode)
             return true;
         }
         std::string teamId;
-        if (!SelectTeam(credentials, options, teamId, error)) {
+        const std::string hint;
+        if (!SelectTeam(credentials, options, hint, teamId, error)) {
             output.Failure(error);
             exitCode = 1;
             return true;
@@ -1692,7 +1717,8 @@ bool DeviceRegister(const Options &options, const std::string &self, Output &out
         return true;
     }
     std::string teamId;
-    if (!SelectTeam(credentials, options, teamId, error)) {
+    const std::string hint;
+    if (!SelectTeam(credentials, options, hint, teamId, error)) {
         output.Failure(error);
         exitCode = 1;
         return true;
