@@ -9,6 +9,11 @@ set(CMAKE_C_STANDARD 11)
 # 版本号与构建目标：唯一来源是 project() 的 VERSION。
 set(BHDC_TARGET "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}-${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}")
 
+# 静态发布优先取静态库，避免 find_package 选中 .so 后与 -static 冲突。
+if(BHDC_STATIC AND NOT WIN32 AND NOT APPLE)
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
+endif()
+
 set(BHDC_DEPS_PREFIX "" CACHE PATH "Prefix containing libuv, OpenSSL, libusb and lz4")
 set(BHDC_BUILD_TESTS ON CACHE BOOL "Build the fork test targets")
 option(BHDC_STATIC "静态链接依赖，产出不依赖系统共享库的可执行文件（Linux 与 Windows）" OFF)
