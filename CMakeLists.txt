@@ -100,8 +100,8 @@ int main(void)
     return 0;
 }" BHDC_SECUREC_CAN_DEFINE_FSCANF_S)
 if(NOT BHDC_SECUREC_CAN_DEFINE_FSCANF_S)
-    foreach(bhdc_crt_function fscanf_s fwscanf_s scanf_s sprintf_s sscanf_s swprintf_s swscanf_s
-                            vfscanf_s vfwscanf_s vscanf_s vsnprintf_s vsprintf_s vsscanf_s
+    foreach(bhdc_crt_function fscanf_s fwscanf_s scanf_s snprintf_s sprintf_s sscanf_s swprintf_s
+                            swscanf_s vfscanf_s vfwscanf_s vscanf_s vsnprintf_s vsprintf_s vsscanf_s
                             vswprintf_s vswscanf_s vwscanf_s wscanf_s)
         list(REMOVE_ITEM BHDC_SECUREC_SOURCES
             ${CMAKE_CURRENT_SOURCE_DIR}/third_party/bounds_checking_function/src/${bhdc_crt_function}.c)
