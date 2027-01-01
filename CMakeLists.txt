@@ -14,6 +14,11 @@ if(BHDC_STATIC AND NOT WIN32 AND NOT APPLE)
     set(CMAKE_FIND_LIBRARY_SUFFIXES ".a")
 endif()
 
+# GCC 12 才提供 __FILE_NAME__，更早的版本用 __FILE__ 顶上，保证较老发行版也能编译。
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 12)
+    add_compile_definitions(__FILE_NAME__=__FILE__)
+endif()
+
 set(BHDC_DEPS_PREFIX "" CACHE PATH "Prefix containing libuv, OpenSSL, libusb and lz4")
 set(BHDC_BUILD_TESTS ON CACHE BOOL "Build the fork test targets")
 option(BHDC_STATIC "静态链接依赖，产出不依赖系统共享库的可执行文件（Linux 与 Windows）" OFF)
