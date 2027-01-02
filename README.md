@@ -283,7 +283,7 @@ CMake 是唯一构建入口，Windows 的交叉编译用 `cmake/toolchains/mingw
 
 ### 持续集成与预编译包
 
-`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC）与 macOS（Apple Clang）上分别构建并运行测试。`v` 开头的标签发布预编译包，发布前校验标签与 `CMakeLists.txt` 的版本号一致，发布说明按提交前缀分组生成；其余标签只构建不发布。产物在 Releases 页面下载，不需要自己构建。
+`.github/workflows/build.yml` 在 Linux（GCC 与 Clang）、Windows（UCRT64 的 GCC）与 macOS（Apple Clang）上分别构建并运行测试。`v` 开头的标签发布预编译包，发布前校验标签与 `CMakeLists.txt` 的版本号一致，发布说明来自仓库内的 `docs/releases/<版本>.md`，打标签前先提交对应文件；其余标签只构建不发布。产物在 Releases 页面下载，不需要自己构建。
 
 上游的 `BUILD.gn` 构建保持原样，供 OpenHarmony 整机集成使用。
 
